@@ -1,0 +1,611 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { energy } from './energy'
+import { createPortal } from 'react-dom'
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js'
+
+// A real 3D zip binder (covers, spine, fabric walls with the zipper, page stacks). The card pages are normal web content
+// placed in the same 3D space, so the pictures stay sharp and never need to be copied into the model.
+// 1 unit in the model = 1 pixel on screen.
+// GAP: between the pockets, and around them (same numbers as --g and the padding of .page in binder.css)
+const GUTTER = 11, EDGE = 17, COVER = 14, TILT = -0.1, PAD = 70, GAP = 6, FOV = 20, INNER = 2
+// SPINE: where the covers meet the spine; CORNER: roundness of the outer corners; SHUT: how high the front cover lies when closed
+// BEND: how far the page folds at each pocket seam; LAND: the part of the turn where the page hits the other side
+export const TURN_MS = 950
+const BEND = 0.31, LAND = 0.84
+const SPINE = 32, CORNER = 30, SHUT = 60, TAPE = 2
+// a soft wall stands around each cover, half as high as the closed binder is thick; the zipper runs where the two walls meet.
+// START: how far from the spine the zipper begins; SHOW: how the closed binder is turned, so its side can be seen
+// RIM: the yellow cover sticks out this far past the black fabric wall
+const RIM = 4, WALL = SHUT / 2, START = 12, SHOW = { x: -0.12, y: -0.4 }
+export const ZIP_MS = 850
+// how fast the slider goes when it opens by itself: a tug, it gets stuck for a moment, then it rips open
+const pace = (zip: number) => (zip > 0.74 ? 1.3 : zip > 0.68 ? 0.28 : 2.1)
+// how long that takes from there
+export const unzipMs = (zip: number) => ZIP_MS * (Math.max(0, zip - 0.74) / 1.3 + Math.max(0, Math.min(zip, 0.74) - 0.68) / 0.28 + Math.min(zip, 0.68) / 2.1)
+export const FOLD_MS = 650
+export const pageSize = (w: number, cols: number) => ({ pw: w * cols + GAP * (cols + 1), ph: w * 1.397 * cols + GAP * (cols + 1) })
+// the biggest card that fits, with one page in the middle; scale = how much smaller the binder parts are there
+const VIEW = 8 // how much of the spine is in view left of the middle on phones and tablets
+export const fit = (area: number, h: number, cols: number, scale: number) => {
+  const gaps = GAP * (cols + 1)
+  const wide = (area * 0.985 - scale * (VIEW + GUTTER + EDGE + TAPE + gaps)) / cols
+  return Math.min(wide, (h - scale * ((EDGE + TAPE) * 2 + gaps)) / cols / 1.397)
+}
+// 10% closer: the zipper may run off the screen, but never the cards. low = room from the top of the binder to the bottom of the screen
+export const ZOOM = 1.1
+export const zoomed = (w: number, area: number, low: number, cols: number, scale: number) => {
+  const gaps = GAP * (cols + 1), rim = EDGE + TAPE + GAP
+  area /= 1.035 // the pages lie a bit closer to the camera, so they look bigger
+  const wide = (area - 4 - scale * (gaps + VIEW + GUTTER + EDGE + TAPE - rim * 2)) / cols
+  return Math.max(w, Math.min(w * ZOOM, wide, (low - 8 - scale * (gaps + (EDGE + TAPE) * 2 - rim)) / cols / 1.397))
+}
+// two pages next to each other: each gets half of the screen
+export const halved = (w: number, area: number, cols: number, scale: number) => Math.min(w, (area / 2 / 1.035 - 8 - scale * (GUTTER + GAP * (cols + 1) + EDGE + RIM)) / cols)
+// how far the open binder really reaches above and below its middle on screen: it leans back, so the top is further away
+export const reaches = (w: number, cols: number, scale: number, tall: number) => {
+  const half = (pageSize(w, cols).ph / 2 + EDGE) * scale, far = cameraZ(tall)
+  const reach = (y: number, z: number) => Math.abs(y * Math.cos(TILT) - z * Math.sin(TILT)) * far / (far - y * Math.sin(TILT) - z * Math.cos(TILT))
+  const up = reach(half, WALL * scale)
+  return { up, height: up + Math.max(reach(-half, WALL * scale), reach(-half, -COVER * scale)) }
+}
+
+// how far the binder reaches right of the middle of the screen; the opened cover on the left reaches 3x as far
+export const span = (w: number, cols: number, scale: number) => ((GUTTER + pageSize(w, cols).pw + EDGE) * scale) / 2 + 8
+
+function texture(size: number, paint: (g: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  paint(c.getContext('2d')!)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  return t
+}
+
+// a line around the 3 outer sides of a board, this far outside its edge
+function around(w: number, h: number, out: number, start = 0) {
+  const r = CORNER + out, x = w / 2 + out, y = h / 2 + out, path = new THREE.Path()
+  path.moveTo(-w / 2 + start, y).lineTo(x - r, y).absarc(x - r, y - r, r, Math.PI / 2, 0, true)
+  path.lineTo(x, -y + r).absarc(x - r, -y + r, r, 0, -Math.PI / 2, true)
+  return path.lineTo(-w / 2 + start, -y)
+}
+// a wall along that line, from height a to height b
+function wall(w: number, h: number, out: number, thick: number, a: number, b: number, start = 0) {
+  const s = new THREE.Shape([...around(w, h, out, start).getPoints(14), ...around(w, h, out - thick, start).getPoints(14).reverse()])
+  return new THREE.ExtrudeGeometry(s, { depth: b - a, bevelEnabled: false }).translate(0, 0, a)
+}
+// zipper teeth along the line; z gives the height of tooth i at part s (0 to 1) of the way
+type Teeth = { mesh: THREE.InstancedMesh; place: (z: (i: number, s: number) => number) => void }
+function teeth(mat: THREE.Material, w: number, h: number, start: number, pitch: number): Teeth {
+  const path = around(w, h, -RIM - 1, start), n = Math.floor(path.getLength() / pitch), o = new THREE.Object3D()
+  const mesh = new THREE.InstancedMesh(new RoundedBoxGeometry(2.6, 5, 6, 2, 0.9), mat, n)
+  const at = Array.from({ length: n }, (_, i) => { const s = (i + 0.5) / n, p = path.getPointAt(s), t = path.getTangentAt(s); return { s, p, a: Math.atan2(t.y, t.x) } })
+  const place: Teeth['place'] = z => {
+    at.forEach(({ s, p, a }, i) => { o.position.set(p.x, p.y, z(i, s)); o.rotation.z = a; o.updateMatrix(); mesh.setMatrixAt(i, o.matrix) })
+    mesh.instanceMatrix.needsUpdate = true
+  }
+  return { mesh, place }
+}
+
+// a cover board with soft edges; the two corners away from the spine (on the right side) are rounder
+function board(w: number, h: number, round = CORNER) {
+  const b = 4, x = w / 2 - b, y = h / 2 - b, r = round - b, q = 3, s = new THREE.Shape()
+  s.moveTo(-x + q, -y).lineTo(x - r, -y).absarc(x - r, -y + r, r, -Math.PI / 2, 0, false)
+  s.lineTo(x, y - r).absarc(x - r, y - r, r, 0, Math.PI / 2, false)
+  s.lineTo(-x + q, y).absarc(-x + q, y - q, q, Math.PI / 2, Math.PI, false)
+  s.lineTo(-x, -y + q).absarc(-x + q, -y + q, q, Math.PI, Math.PI * 1.5, false)
+  return new THREE.ExtrudeGeometry(s, { depth: COVER - b * 2, bevelSize: b, bevelThickness: b, bevelSegments: 5, curveSegments: 14 }).center()
+}
+
+const cameraZ = (tall: number) => (tall + PAD * 2) / 2 / Math.tan((FOV * Math.PI) / 360)
+
+// spread: 0 = one page in the middle, 1 = two pages with the spine in the middle
+type Size = { spread: number; up: number; width: number; pw: number; ph: number; tall: number }
+type Props = { cols: number; scale: number; shut: boolean; zipped: boolean; cover: ReactNode; cue: ReactNode; onUnzip: (left: number, x: number, y: number) => void; width: number; tall: number; w: number; spread: number; done: number; turn: { d: number; from: number } | null; left: ReactNode; right: ReactNode; front?: (column: number) => ReactNode; back?: (column: number) => ReactNode }
+
+export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width, tall, w, spread, done, turn, left, right, front, back }: Props) {
+  const box = useRef<HTMLDivElement>(null)
+  // the slider can be grabbed here, and the hint stands next to it
+  const [grip] = useState(() => { const e = document.createElement('button'); e.className = 'grip'; e.ariaLabel = 'Pull the zipper to open the binder'; return e })
+  const unzip = useRef(onUnzip)
+  useEffect(() => { unzip.current = onUnzip })
+  const [els] = useState(() => ['left', 'right', 'front s0', 'front s1', 'front s2', 'back s0', 'back s1', 'back s2', 'cover'].map(n => { const e = document.createElement('div'); e.className = `sheet ${n}`; return e }))
+  const api = useRef<{ size: (s: Size) => void; set: (done: number) => void; turn: (d: number) => void; fold: (shut: boolean, now: boolean) => void; zip: (zipped: boolean, now: boolean) => void; stop: () => void } | null>(null)
+  const { pw, ph } = pageSize(w, cols)
+  // the stage is exactly as high as the binder on screen, so the space around it is exact too
+  const { up, height } = reaches(w, cols, scale, tall)
+
+  // built once; a new size only moves and reshapes the parts, so it can follow the menu while it slides
+  useLayoutEffect(() => {
+    const host = box.current!, scene = new THREE.Scene(), binder = new THREE.Group()
+    // body: slides sideways so the closed binder is in the middle; wing: the front cover, which folds over; pages: what lies on it
+    const body = new THREE.Group(), wing = new THREE.Group(), pages = new THREE.Group()
+    scene.add(binder)
+    binder.add(body)
+    body.add(wing)
+    wing.add(pages)
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 9000)
+
+    const css = new CSS3DRenderer()
+    css.domElement.className = 'layer'
+    const lite = scale < 1 // phones and tablets: a bit less detail, a lot less work
+    let gl: THREE.WebGLRenderer | null = null
+    try {
+      gl = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+      gl.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2))
+      gl.shadowMap.enabled = true
+      gl.shadowMap.autoUpdate = false // only when something that throws a shadow has moved
+      gl.domElement.className = 'layer'
+      const pm = new THREE.PMREMGenerator(gl)
+      scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture
+      scene.environmentIntensity = 0.28
+      pm.dispose()
+      host.append(gl.domElement)
+    } catch { /* no 3D on this computer: the pages still show */ }
+    host.append(css.domElement)
+    // a light that runs down the zipper now and then (see .shine in binder.css)
+    // one part lights up the metal teeth, the other is the soft light around them
+    const svg = (tag: string) => document.createElementNS('http://www.w3.org/2000/svg', tag) as SVGElement
+    const shines = ['metal', 'halo'].map(name => { const e = svg('svg'); e.setAttribute('class', `layer shine ${name}`); e.append(svg('path'), svg('path'), svg('path')); return e })
+    const rays = shines.flatMap(e => [...e.children])
+    rays.forEach(p => p.setAttribute('pathLength', '100'))
+    const sky = document.createElement('canvas')
+    let electric = null as ReturnType<typeof energy> | null
+    sky.className = 'layer sky'
+    host.append(...shines, sky, grip)
+
+    const sun = new THREE.DirectionalLight('#fff', 1.75)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048)
+    sun.shadow.radius = 6
+    scene.add(sun)
+    const fill = new THREE.DirectionalLight('#fff', 0.9) // so the side with the zipper isn't dark
+    fill.position.set(1000, -350, 500)
+    scene.add(fill)
+
+    const grain = texture(256, g => { const d = g.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = 110 + Math.random() * 90; d.data.set([v, v, v, 255], i) } g.putImageData(d, 0, 0) })
+    grain.repeat.set(1 / 180, 1 / 180)
+    const yellow = new THREE.MeshPhysicalMaterial({ color: '#ffd000', roughness: 0.6, specularIntensity: 0.35, envMapIntensity: 0.8, clearcoat: lite ? 0 : 0.08, clearcoatRoughness: 0.5, bumpMap: grain, bumpScale: 0.6 })
+    const metal = new THREE.MeshStandardMaterial({ color: '#e8e8ec', metalness: 1, roughness: 0.2, envMapIntensity: 2.4 })
+    const black = new THREE.MeshLambertMaterial({ color: '#0d0d0f' })
+    const lines = texture(32, g => { g.fillStyle = '#0a0a0b'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#4a4a50'; for (let y = 2; y < 32; y += 8) g.fillRect(0, y, 32, 2) })
+    const edgeX = new THREE.MeshStandardMaterial({ map: lines, roughness: 0.7 })
+    const linesTurned = lines.clone()
+    linesTurned.rotation = Math.PI / 2
+    const edgeSide = new THREE.MeshStandardMaterial({ map: linesTurned, roughness: 0.7 })
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, to: THREE.Object3D = body) => {
+      const m = new THREE.Mesh(geo, mat)
+      m.position.set(x, y, z)
+      m.castShadow = m.receiveShadow = true
+      to.add(m)
+      return m
+    }
+
+    // every part starts as an empty shape and gets its real one in size()
+    const none = () => new THREE.BufferGeometry()
+    const lid = add(none(), yellow, 0, 0, -COVER / 2, wing), base = add(none(), yellow, 0, 0, -COVER / 2)
+    // electricity while it opens; its light also falls on the cover
+    const flash = new THREE.PointLight('#8fc4ff', 0, 0, 0)
+    flash.position.set(200, 0, 160)
+    body.add(flash)
+    if (gl && !matchMedia('(prefers-reduced-motion:reduce)').matches) try { electric = energy(sky, camera, body, lid, base, p => { if (flash.intensity !== p * 5) { flash.intensity = p * 5; wake() } }) } catch { /* no second 3D layer: it just opens without electricity */ }
+    lid.rotation.z = Math.PI // same shape, turned so the round corners point out
+    const side = add(new THREE.BoxGeometry(10, 1, 1), yellow, -SPINE + 5, 0, 0)
+    const spine = add(none(), yellow, 0, 0, -COVER / 2 - 1)
+
+    // the walls and the zipper. Open: each cover has its own half. Closed: one whole zipper (shell), so the teeth fit exactly
+    const weave = texture(16, g => { g.fillStyle = '#c4c4c4'; g.fillRect(0, 0, 16, 16); g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8); g.fillRect(8, 8, 8, 8) })
+    weave.repeat.set(1 / 6, 1 / 6)
+    const cloth = new THREE.MeshLambertMaterial({ color: '#1b1b1e' }), fabric = new THREE.MeshLambertMaterial({ color: '#2b2b30', map: weave })
+    const steel = new THREE.MeshStandardMaterial({ color: '#a2a2ab', metalness: 0.9, roughness: 0.3, envMapIntensity: 2.4 })
+    const quiet = new THREE.MeshStandardMaterial({ color: '#4c4c54', metalness: 0.5, roughness: 0.45, envMapIntensity: 1.3 }) // the open zipper stays in the background
+    const halves = [lid, base].map(to => ({ to, side: add(none(), fabric, 0, 0, COVER / 2, to), lining: add(none(), fabric, 0, 0, COVER / 2 + 0.4, to), tape: add(none(), cloth, 0, 0, COVER / 2, to), row: null as Teeth | null }))
+    const shell = new THREE.Group()
+    body.add(shell)
+    const sides = [0, 1].map(() => add(none(), fabric, 0, 0, 0, shell)), tape = add(none(), cloth, 0, 0, 0, shell)
+    // the inside of the spine is fabric too, with a low piece of wall at both ends
+    const inner = add(new THREE.PlaneGeometry(SPINE * 2 + 4, 1), fabric, 0, 0, 0.6)
+    const ends = [1, -1].map(() => add(new THREE.BoxGeometry(SPINE * 2 + 2, 5, 12), cloth, 0, 0, 6))
+    let row: Teeth | null = null, track: THREE.Path | null = null
+    // the slider: a metal block around the teeth with a pull tab lying against the side
+    const slider = new THREE.Group()
+    body.add(slider)
+    add(new RoundedBoxGeometry(17, 9, 17, 3, 3), metal, 0, 1, 0, slider)
+    add(new RoundedBoxGeometry(6, 5, 7, 2, 2), metal, -4, 3.8, 0, slider)
+    const tab = new THREE.Group() // yellow rubber, it hangs out when the binder is open
+    tab.position.set(-4, 4.6, 0)
+    tab.rotation.order = 'ZYX'
+    slider.add(tab)
+    add(new RoundedBoxGeometry(12, 1.6, 4, 2, 0.7), metal, -6, 0, 0, tab)
+    add(new RoundedBoxGeometry(26, 3, 11, 2, 1.4), yellow, -23, 0, 0, tab)
+    add(new RoundedBoxGeometry(15, 0.8, 4, 1, 0.3), cloth, -24, 1.5, 0, tab)
+
+    // page stacks and the turning page
+    const stacks = [-1, 1].map(s => {
+      const m = add(new THREE.BoxGeometry(1, 1, 1), [edgeSide, edgeSide, edgeX, edgeX, black, black], 0, 0, 0.5, s < 0 ? pages : body)
+      const top = new THREE.Group()
+      ;(s < 0 ? pages : body).add(top)
+      const page = new CSS3DObject(els[s < 0 ? 0 : 1])
+      page.position.z = 1
+      top.add(page)
+      return { s, m, top, page, h: 0 }
+    })
+    const leaf = new THREE.Group()
+    leaf.visible = false
+    body.add(leaf)
+    // the turning page is 3 (or 2) stiff columns of cards, joined at the pocket seams, so it can bend there
+    const strips: { g: THREE.Group; m: THREE.Mesh; f: CSS3DObject; b: CSS3DObject }[] = []
+    for (let k = 0; k < cols; k++) {
+      const g = k ? new THREE.Group() : leaf
+      if (k) strips[k - 1].g.add(g)
+      const m = add(new THREE.BoxGeometry(1, 1, 1), black, 0, 0, 0, g), f = new CSS3DObject(els[2 + k]), b = new CSS3DObject(els[4 + cols - k])
+      m.castShadow = false
+      f.position.z = 1
+      b.position.z = -1
+      b.rotation.y = Math.PI
+      g.add(f, b)
+      strips.push({ g, m, f, b })
+    }
+    const face = new CSS3DObject(els[8])
+    face.position.z = -COVER - 1
+    face.rotation.y = Math.PI
+    wing.add(face)
+
+
+    const reshape = (m: THREE.Mesh, g: THREE.BufferGeometry) => { m.geometry.dispose(); m.geometry = g }
+    let screen = '', boardW = 1, coverH = 1, middle = 0, closed = 1, drop = 0, left = 0, later = 0, apart = 0
+    // making the rounded shapes takes time, so while the size is changing they are only stretched, and made exact right after
+    const built = { w: 0, h: 1 }
+    const shape = () => {
+      built.w = boardW
+      built.h = coverH
+      reshape(lid, board(boardW, coverH))
+      reshape(base, board(boardW, coverH))
+      const drop = (t: Teeth | null) => { if (t) { t.mesh.removeFromParent(); t.mesh.geometry.dispose(); t.mesh.dispose() } }
+      halves.forEach((b, k) => {
+        reshape(b.side, wall(boardW, coverH, -RIM, 5, 0, WALL - 9))
+        reshape(b.tape, wall(boardW, coverH, -RIM - 0.8, 3.4, WALL - 9, WALL - 1.5))
+        reshape(b.lining, new THREE.ShapeGeometry(new THREE.Shape(around(boardW, coverH, -RIM).getPoints(14))))
+        drop(b.row)
+        b.to.add((b.row = teeth(quiet, boardW, coverH, START, 5.4)).mesh)
+        b.row.place(() => COVER / 2 + WALL - 1 + k * 0.01)
+      })
+      const wide = boardW + SPINE * 2
+      reshape(sides[0], wall(wide, coverH, -RIM, 5, 0, WALL - 9))
+      reshape(sides[1], wall(wide, coverH, -RIM, 5, WALL + 9, SHUT))
+      reshape(tape, wall(wide, coverH, -RIM - 0.8, 3.4, WALL - 9, WALL + 9))
+      drop(row)
+      shell.add((row = teeth(steel, wide, coverH, SPINE * 2 + START, 2.9)).mesh)
+      track = around(wide, coverH, -RIM, SPINE * 2 + START)
+      TOP = 0.2
+      while (TOP < 0.8 && track.getPointAt(TOP).y > coverH * 0.33) TOP += 0.004
+      reshape(spine, new RoundedBoxGeometry(SPINE * 2 - 2, coverH, COVER - 2, 5, 5))
+      stretch()
+      pull()
+    }
+    // zip: 0 = open (the slider rests at the bottom, next to the spine), 1 = closed. Behind the slider the teeth lock into each other, in front of it they lie apart
+    let zip = 1, zipTo = 1, zipLast = 0
+    // closed, the slider waits on the side near the top (part TOP of the way), where u can see and grab it
+    let TOP = 0.4
+    const END = 0.996, place = (e: number) => END - (END - TOP) * e
+    const pull = () => {
+      if (!row || !track) return
+      const e = 0.5 - 0.5 * Math.cos(Math.PI * zip), at = place(e), p = track.getPointAt(at), t = track.getTangentAt(at), size = 0.75 + 0.45 * Math.min(1, e * 4)
+      row.place((i, k) => WALL + (i % 2 ? 1 : -1) * (1.4 + 3.4 * THREE.MathUtils.clamp((at - k) * 40, 0, 1) * Math.min(1, (1 - e) * 30)))
+      slider.position.set(boardW / 2 + p.x * shell.scale.x, p.y * shell.scale.y, WALL)
+      slider.rotation.z = Math.atan2(t.y, t.x)
+      slider.scale.set(-size, size, size) // mirrored: it moves the other way along the track
+      const hang = 1 - Math.min(1, e * 6)
+      tab.rotation.set((Math.PI / 2) * hang, 0, -1.35 * hang) // flat, so its wide side shows
+    }
+    const stretch = () => {
+      base.scale.set(boardW / built.w, coverH / built.h, 1)
+      spine.scale.y = coverH / built.h
+      shell.scale.set((boardW + SPINE * 2) / (built.w + SPINE * 2), coverH / built.h, 1)
+      shell.position.x = boardW / 2
+      pull()
+    }
+    const size = ({ spread, width, up, pw, ph, tall }: Size) => {
+      apart = spread
+      // the drawing area covers the whole window and stays the same size while the menu slides
+      const W = innerWidth, H = tall + PAD * 2
+      if (screen !== `${W} ${H}`) {
+        screen = `${W} ${H}`
+        camera.aspect = W / H
+        camera.position.z = cameraZ(tall)
+        camera.updateProjectionMatrix()
+        css.setSize(W, H)
+        gl?.setSize(W, H)
+        sun.position.set(-W * 0.35, H * 0.6, 1100)
+        Object.assign(sun.shadow.camera, { left: -W * 0.7, right: W * 0.7, top: H * 0.7, bottom: -H * 0.7, near: 100, far: 3500 })
+        sun.shadow.camera.updateProjectionMatrix()
+      }
+      shift = [(width - W) / 2, up - H / 2]
+      viewH = H
+      for (const e of shines) { e.style.width = `${W}px`; e.style.height = `${H}px` }
+      for (const e of [css.domElement, gl?.domElement, ...shines, sky]) if (e) e.style.transform = `translate(${shift[0]}px,${shift[1]}px)`
+
+      const sheetW = GUTTER + pw - INNER, sheetX = INNER + sheetW / 2
+      boardW = GUTTER + pw + EDGE - SPINE
+      middle = boardW / 2
+      // closed: zoomed in, a bit of the cover runs off the bottom. On a phone it's a bit wider than the screen and a little below the middle
+      const high = (ph + EDGE * 2) * scale * 1.07
+      closed = cols === 2 ? (width * 1.1275) / ((boardW + SPINE * 2) * scale * 1.03) : tall / high
+      left = cols === 2 ? (width * 0.1) / Math.cos(SHOW.y) : 0 // a tenth of the screen to the left, so the zipper is in view
+      drop = cols === 2 ? Math.max(0, tall - high * closed) * 0.25 : Math.max(0, (tall - high * closed) / 2 + high * closed * 0.1)
+      coverH = ph + EDGE * 2
+      electric?.size(W, H, coverH, boardW, !spread && W - boardW * scale < 200)
+      clearTimeout(later)
+      if (built.w) { stretch(); if (built.w !== boardW || built.h !== coverH) later = window.setTimeout(() => { shape(); pose(); draw() }, 250) } else shape()
+      base.position.x = SPINE + boardW / 2
+      side.scale.y = coverH - 8
+      inner.scale.y = coverH - RIM * 2
+      ends.forEach((m, k) => { m.position.y = (k ? -1 : 1) * (coverH / 2 - RIM - 2.5) })
+      for (const { s, m, page } of stacks) {
+        m.scale.x = sheetW
+        m.scale.y = ph
+        m.position.x = s * sheetX
+        page.position.x = s * (GUTTER + pw / 2)
+      }
+      const cw = (pw - GAP * (cols + 1)) / cols, outer = GAP * 1.5
+      strips.forEach(({ g, m, f, b }, k) => {
+        const from = k ? 0 : INNER, page = k ? 0 : GUTTER, wide = cw + (k && k < cols - 1 ? GAP : outer), end = page + wide
+        m.scale.set(end - from, ph, 1)
+        m.position.x = (from + end) / 2
+        f.position.x = b.position.x = page + wide / 2
+        if (k) g.position.x = k === 1 ? GUTTER + cw + outer : cw + GAP
+      })
+      pose()
+      moved = true
+      draw()
+    }
+    let moved = true // the shadows have to be drawn again
+    const draw = () => { if (gl && moved) gl.shadowMap.needsUpdate = true; moved = false; gl?.render(scene, camera); css.render(scene, camera); if (fold === 1) follow() }
+
+    // where a part of the zipper is on screen, counted from the top left of the stage
+    let shift = [0, 0]
+    const spot = (at: number) => {
+      const p = track!.getPointAt(at), v = body.localToWorld(new THREE.Vector3(boardW / 2 + p.x * shell.scale.x, p.y * shell.scale.y, WALL)).project(camera)
+      return [((v.x + 1) / 2) * innerWidth + shift[0], ((1 - v.y) / 2) * viewH + shift[1]]
+    }
+    let viewH = 0
+    // the grip and the light stay on the zipper, also while the binder tilts
+    const follow = () => {
+      if (!track) return
+      const e = 0.5 - 0.5 * Math.cos(Math.PI * zip), [x, y] = spot(place(e))
+      grip.style.transform = `translate(${x}px,${y}px)`
+      const d = 'M' + Array.from({ length: 24 }, (_, i) => spot(TOP * 0.93 + (END - TOP * 0.93) * 0.75 * (i / 23)).map((n, k) => (n - shift[k]).toFixed(1)).join(' ')).join('L')
+      rays.forEach(p => p.setAttribute('d', d))
+      if (!lit || calm) return
+      // electricity out of the open part, and the binder shakes as long as the slider moves
+      const at = place(e), from = TOP * 0.45, n = Math.max(2, Math.round((at - from) * 42)), moved = Math.abs(at - wasAt), line = track
+      wasAt = at
+      electric?.leak(Array.from({ length: n }, (_, i) => {
+        const k = from + (at - from) * (i / (n - 1)), p = line.getPointAt(k), t = line.getTangentAt(k)
+        return { p: new THREE.Vector3(boardW / 2 + p.x * shell.scale.x, p.y * shell.scale.y, WALL), n: new THREE.Vector3(-t.y, t.x, 0) }
+      }), moved)
+      shake = Math.max(shake, Math.min(1, moved * 40))
+    }
+    let lit = false, wasAt = 0, shake = 0
+    // the cover is pushed up a bit by what's inside while the zipper opens
+    const bulge = (e: number) => { wing.rotation.y = Math.PI * e - 0.075 * Math.sin((Math.PI / 2) * (1 - zip)) * (lit || fold < 1 ? e : 0) }
+
+    // fold: 0 = open, 1 = closed. The front cover folds over the pages and grows by the width of the spine
+    let fold = 0, foldTo = 0, last = 0, turned = 0
+    const pose = () => {
+      const e = fold < 0.5 ? 4 * fold ** 3 : 1 - (2 - 2 * fold) ** 3 / 2, wide = boardW + SPINE * 2 * e, small = 1 + (closed - 1) * e
+      // the page is in the middle; the opened cover lies left of it, on small screens that's outside the screen
+      body.position.x = -(((SPINE + boardW + TAPE - VIEW) / 2) * (1 - e) * (1 - apart) + middle * e) * scale * small - left * e
+      body.position.y = -drop * e
+      body.position.z = (-SHUT / 2) * e * scale
+      body.scale.setScalar(scale * small) // the closed binder is closer to u, so it's a bit smaller to fit
+      wing.position.set(-SPINE, 0, SHUT * e)
+      bulge(e)
+      pages.position.x = SPINE - SPINE * 2 * e
+      lid.scale.set(wide / built.w, coverH / built.h, 1)
+      lid.position.x = face.position.x = -wide / 2
+      face.scale.x = wide / (boardW + SPINE * 2)
+      side.visible = face.visible = e > 0
+      const whole = fold === 1
+      shell.visible = whole
+      for (const b of halves) { b.side.visible = b.tape.visible = !whole; if (b.row) b.row.mesh.visible = !whole }
+      host.classList.toggle('sealed', whole && zipTo === 1)
+      // web pages are always drawn on top, so in the closed binder the page is see-through. Not gone: then it's already drawn when it opens
+      els[1].style.opacity = whole ? '.003' : ''
+      els[1].inert = whole
+      turned = e
+      side.scale.z = Math.max(1, SHUT * e)
+      side.position.z = (SHUT * e) / 2
+    }
+
+    // stack: how many pages lie on the left (0 to 1, and below 0 there is none, only the cover); it changes softly while the page moves over
+    const NOTHING = -7 / 24
+    let pile = NOTHING, pileTo = NOTHING
+    const heap = (v: number) => {
+      stacks.forEach((s, k) => { s.h = Math.max(0.1, 7 + 24 * (k ? 1 - Math.max(0, v) : v)); s.m.visible = s.h > 1; s.m.scale.z = s.h; s.m.position.z = s.h / 2; s.top.position.z = s.h })
+    }
+    const set = (v: number) => { pileTo = v < 0 ? NOTHING : v; wake() }
+    // every page has its own dark layer on top: changing only that one leaves the cards alone, so it's quick
+    const shades = els.map(e => { let d = e.querySelector<HTMLElement>(':scope>.shade'); if (!d) { d = document.createElement('div'); d.className = 'shade'; e.append(d) } return d })
+    const shade = (n: number, v: number) => { shades[n].style.opacity = v.toFixed(3) }
+
+    // movement: only the zipper, the cover and the pages move. The binder itself can't be dragged and ignores the mouse
+    const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
+    let spin = 0, start = 0, frame = 0, jolt = 0
+    const tick = (t: number) => {
+      frame = 0
+      let busy = false
+      if (fold !== foldTo) {
+        const step = last ? (t - last) / FOLD_MS : 0
+        if (fold === 1 && lit) {
+          // the cover comes off: one blast from the inside
+          lit = false
+          if (!calm) electric?.burst()
+        }
+        fold = foldTo ? Math.min(1, fold + step) : Math.max(0, fold - step)
+        last = t
+        moved = true
+        pose()
+        busy ||= fold !== foldTo
+      }
+      if (zip !== zipTo) {
+        const step = zipLast ? ((t - zipLast) / ZIP_MS) * (zipTo ? 1.55 : pace(zip)) : 0
+        zip = zipTo ? Math.min(1, zip + step) : Math.max(0, zip - step)
+        zipLast = t
+        moved = true
+        pull()
+        if (fold === 1) bulge(1)
+        if (zip === 1 && zipTo === 1) { lit = false; electric?.dark(); bulge(fold === 1 ? 1 : turned) }
+        busy ||= zip !== zipTo
+      }
+      if (spin) {
+        start ||= t
+        // a full page is heavy: it comes up slowly, tips over, drops faster and faster, and lands with a soft thud. Its outer edge hangs behind
+        const p = Math.min(1, (t - start) / TURN_MS), u = Math.min(1, p / LAND), v = Math.max(0, (p - LAND) / (1 - LAND))
+        const w = u ** 1.35, c = 0.5 - 0.5 * Math.cos(Math.PI * w), e = c + (w * w - c) * 0.35, hop = v * (1 - v) ** 2, a = spin > 0 ? e : 1 - e
+        const bend = BEND * Math.sin(2 * Math.PI * u) - hop * 0.12
+        leaf.rotation.y = -Math.PI * a + Math.sign(spin) * hop * 0.04
+        for (const s of strips.slice(1)) s.g.rotation.y = -Math.sign(spin) * bend * (cols === 2 ? 1.7 : 1)
+        strips.reduce((turned, { g }, k) => {
+          const angle = turned + g.rotation.y, dark = 0.5 * (1 - Math.abs(Math.cos(angle)))
+          shade(2 + k, dark)
+          shade(4 + cols - k, dark)
+          return angle
+        }, 0)
+        shade(0, 0.55 * Math.max(0, -Math.cos(Math.PI * a)))
+        shade(1, 0.55 * Math.max(0, Math.cos(Math.PI * a)))
+        jolt = -Math.sign(spin) * hop * 0.075 // the whole binder rocks a little when the page lands
+        leaf.position.z = stacks[1].h * (1 - a) + stacks[0].h * a + 2 + Math.sin(Math.PI * a) * 8
+        busy = true
+        if (p === 1) { spin = 0; jolt = 0; busy = false }
+      }
+      if (pile !== pileTo) { pile = Math.abs(pileTo - pile) < 0.002 ? pileTo : pile + (pileTo - pile) * 0.09; heap(pile); moved = !lite || pile === pileTo; busy = true }
+      if (jolt || shake) moved = true
+      binder.rotation.set(TILT + Math.abs(jolt) * 0.5 + SHOW.x * turned, jolt + SHOW.y * turned + (Math.random() - 0.5) * 0.02 * shake, (Math.random() - 0.5) * 0.014 * shake)
+      if (shake) { shake = shake < 0.04 ? 0 : shake * 0.86; busy = true }
+      draw()
+      if (busy) wake()
+      electric?.sync()
+    }
+    const wake = () => { frame ||= requestAnimationFrame(tick) }
+    // pull the slider: it follows the finger along the zipper. Far enough and the binder opens, else it slides back
+    let hold: { dx: number; dy: number; x: number; y: number; at: number } | null = null
+    const inside = (e: PointerEvent) => { const b = host.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top] }
+    const open = (e: { clientX: number; clientY: number }) => { hold = null; host.classList.remove('pulling'); unzip.current(zip, e.clientX, e.clientY) }
+    const grab = (e: PointerEvent) => {
+      e.stopPropagation()
+      if (e.button || fold !== 1 || !track) return
+      const [x, y] = inside(e), at = place(0.5 - 0.5 * Math.cos(Math.PI * zip)), [sx, sy] = spot(at)
+      lit = true
+      wasAt = at
+      hold = { dx: sx - x, dy: sy - y, x: e.clientX, y: e.clientY, at }
+      grip.setPointerCapture(e.pointerId)
+      host.classList.add('pulling')
+    }
+    const pullTo = (e: PointerEvent) => {
+      if (!hold) return
+      e.stopPropagation()
+      const [x, y] = inside(e)
+      let best = hold.at, near = Infinity
+      for (let i = 0; i <= 60; i++) {
+        const at = TOP + (END - TOP) * (i / 60)
+        if (Math.abs(at - hold.at) > 0.2) continue
+        const [a, b] = spot(at), d = Math.hypot(a - x - hold.dx, b - y - hold.dy)
+        if (d < near) { near = d; best = at }
+      }
+      // between two measured spots: move softly towards the nearest
+      hold.at += (best - hold.at) * 0.6
+      zip = zipTo = Math.acos(1 - 2 * THREE.MathUtils.clamp((END - hold.at) / (END - TOP), 0, 1)) / Math.PI
+      pull()
+      bulge(1)
+      moved = true
+      wake()
+      if ((hold.at - TOP) / (END - TOP) > 0.42) open(e)
+    }
+    const letGo = (e: PointerEvent) => {
+      if (!hold) return
+      e.stopPropagation()
+      const far = (hold.at - TOP) / (END - TOP)
+      if (e.type === 'pointerup' && far > 0.12) return open(e)
+      hold = null
+      host.classList.remove('pulling')
+      zipTo = 1
+      zipLast = 0
+      wake()
+    }
+    // a tap or Enter on the slider opens it too
+    const tap = (e: MouseEvent) => { e.stopPropagation(); if (fold === 1 && zipTo === 1 && zip > 0.9) open(e) }
+    grip.addEventListener('pointerdown', grab)
+    grip.addEventListener('pointermove', pullTo)
+    grip.addEventListener('pointerup', letGo)
+    grip.addEventListener('pointercancel', letGo)
+    grip.addEventListener('click', tap)
+
+    api.current = {
+      size,
+      set,
+      turn: d => { spin = d; start = 0; leaf.visible = true; leaf.rotation.y = d > 0 ? 0 : -Math.PI; for (const s of strips.slice(1)) s.g.rotation.y = 0; wake() },
+      fold: (v, now) => { foldTo = v ? 1 : 0; last = 0; if (calm || now) { fold = foldTo; pose() } wake() },
+      zip: (v, now) => { if (!v && fold === 1) { lit = true; if (zip === 1) wasAt = TOP } zipTo = v ? 1 : 0; host.classList.toggle('sealed', fold === 1 && v); zipLast = 0; if (calm || now) { zip = zipTo; pull() } wake() },
+      stop: () => { spin = 0; jolt = 0; leaf.visible = false; shade(0, 0); shade(1, 0); wake() },
+    }
+    heap(NOTHING)
+    wake()
+    // the parts that only show when it opens are drawn once now, in a single dot nobody sees, so opening doesn't freeze
+    const early = window.setTimeout(() => {
+      if (!gl || fold !== 1 || zipTo !== 1) return
+      const was: [THREE.Object3D, boolean, boolean][] = []
+      scene.traverse(o => { if (o instanceof CSS3DObject) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false })
+      gl.setScissorTest(true); gl.setScissor(0, 0, 1, 1)
+      gl.shadowMap.needsUpdate = true
+      gl.render(scene, camera)
+      gl.setScissorTest(false)
+      was.forEach(([o, v, c]) => { o.visible = v; o.frustumCulled = c })
+      electric?.warm()
+      moved = true
+      wake()
+    }, 500)
+    return () => {
+      clearTimeout(early)
+      cancelAnimationFrame(frame)
+      clearTimeout(later)
+      electric?.stop()
+      grip.removeEventListener('pointerdown', grab)
+      grip.removeEventListener('pointermove', pullTo)
+      grip.removeEventListener('pointerup', letGo)
+      grip.removeEventListener('pointercancel', letGo)
+      grip.removeEventListener('click', tap)
+      scene.traverse(o => { if (o instanceof THREE.Mesh ) { o.geometry.dispose(); [o.material].flat().forEach((m: THREE.Material) => m.dispose()) } })
+      ;[grain, lines, linesTurned].forEach(t => t.dispose())
+      scene.environment?.dispose()
+      gl?.dispose()
+      gl?.forceContextLoss()
+      host.replaceChildren()
+      api.current = null
+    }
+  }, [els]) // eslint-disable-line react-hooks/exhaustive-deps -- cols and scale never change: App makes a new binder for those
+
+  useLayoutEffect(() => { api.current?.size({ spread, width, up, pw, ph, tall }) }, [spread, width, up, pw, ph, tall])
+
+  useEffect(() => { api.current?.set(done) }, [done])
+  useLayoutEffect(() => { if (turn) api.current?.turn(turn.d); else api.current?.stop() }, [turn])
+
+  const first = useRef(true) // no closing animation when the site opens
+  useLayoutEffect(() => { api.current?.fold(shut, first.current) }, [shut])
+  useLayoutEffect(() => { api.current?.zip(zipped, first.current); first.current = false }, [zipped])
+
+  const size = { '--pw': `${pw}px`, '--ph': `${ph}px`, '--w': `${w}px`, '--n': cols, '--s': scale, height } as React.CSSProperties
+  return (
+    <>
+      <div ref={box} className={`stage n${cols} ${scale < 1 ? 'lite' : ''}`} style={size} />
+      {createPortal(left, els[0])}
+      {createPortal(right, els[1])}
+      {[2, 3, 4].map(k => createPortal(front?.(k - 2), els[k], `f${k}`))}
+      {[5, 6, 7].map(k => createPortal(back?.(k - 5), els[k], `b${k}`))}
+      {createPortal(cover, els[8])}
+      {createPortal(cue, grip)}
+    </>
+  )
+}
