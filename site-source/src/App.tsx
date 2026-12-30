@@ -1,3 +1,4 @@
+import { CODE, version } from './codes'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DropdownMenu as Menu } from 'radix-ui'
@@ -8,24 +9,36 @@ import cardBack from './back.jpg'
 import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, FOLD_MS, unzipMs } from './Binder3D'
 import { Cover } from './Cover'
 import { Finder } from './Finder'
-import { Current } from './Current'
+import { BigCard } from './BigCard'
 import { Controls, KEY } from './Controls'
 import { Pokeball } from './Pokeball'
 import { Title } from './Title'
 import { sparks } from './sparks'
+import { cost, useSaved, invited, type Saved } from './saved'
+import { Connect } from './Connect'
+import { useMarket } from './market'
+import { Worth } from './Worth'
 import raw from './data.json'
 import sticker from './sticker.png'
 
 // b binder, l language, n name, s set, t short set name, k short text on the card, c number, v version, u picture link,
-// h have, p other-language card used here, f holo type, e 1st edition, j jumbo, x picture shows the normal (1) or 1st edition (2) version
-type Card = { b: string; l: string; n: string; s: string; t?: string; k?: string; c: string; v: string; u?: string; h?: number; p?: string; f?: string; e?: number; j?: number; x?: number }
+// h have, p other-language card used here, f holo type, e 1st edition, j jumbo, q unlimited, x picture shows the normal (1) or 1st edition (2) version, r release date, a artist
+type Card = { b: string; l: string; n: string; s: string; t?: string; k?: string; c: string; v: string; u?: string; h?: number; p?: string; f?: string; e?: number; j?: number; q?: number; x?: number; r?: string; a?: string; i?: string[] }
 const CARDS = raw as Card[]
-const CODE: Record<string, string> = {
-  English: 'EN', Japanese: 'JP', Chinese: 'CN', Korean: 'KR', Indonesian: 'ID', Thai: 'TH', French: 'FR',
-  German: 'DE', Italian: 'IT', Spanish: 'ES', Portuguese: 'PT', Dutch: 'NL', Polish: 'PL',
-}
+const PLACE = new WeakMap(CARDS.map((c, i) => [c, i]))
+const idOf = (c: Card) => [c.b, c.l, c.n, c.s, c.c, c.v].join('|') // its name in the online list
+const IDS = CARDS.map(idOf)
+// the cards with what I added on the site; cards without a change stay the same object, so nothing is drawn again for them
+const made = new Map<string, Card>()
+const withSaved = (saved: Map<string, Saved>) => saved.size ? CARDS.map((c, i) => {
+  const s = saved.get(IDS[i])
+  if (!s || s.caught === !!(c.h || c.p)) return c
+  const key = IDS[i] + s.caught
+  if (!made.has(key)) { const { h: _h, p: _p, ...rest } = c, n: Card = s.caught ? { ...rest, h: 1 } : rest; made.set(key, n); PLACE.set(n, i) }
+  return made.get(key)!
+}) : CARDS
 // what the search looks through
-const matcher = searcher(CARDS, c => [c.n, c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.f, c.e && '1st edition', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing'].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
+const matcherOf = (cards: Card[]) => searcher(cards, c => [c.n, c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.f, c.e && '1st edition', c.q && 'unlimited', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing'].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
 
 // a flat pointing hand for the tips, the gaps between the fingers are cut out
 const Hand = () => (
@@ -72,15 +85,15 @@ function toPages(cards: Card[], per: number) {
   return pages.concat(cards.filter(c => c.j).map(c => [c]))
 }
 
-function Pocket({ c, spot }: { c: Card; spot?: boolean }) {
+function Pocket({ c }: { c: Card }) {
   const [broken, setBroken] = useState(false)
   const own = !!(c.h || c.p)
-  const title = [c.n, `${c.s} ${c.c}`, c.v, CODE[c.l], c.p ? `Have the ${c.p}` : own ? 'Caught' : 'Missing', c.x && `Picture shows the ${c.x === 2 ? '1st Edition' : 'normal'} version`].filter(Boolean).join('\n')
+  const title = [c.n, `${c.i?.[0] ?? c.s} ${c.i ? c.p!.split(' ').pop() : c.c}`, version(c) || c.v, CODE[c.i ? c.p!.split(' ')[0] : c.l], c.p && !c.i ? `Have the ${c.p}` : own ? 'Caught' : 'Missing', c.x && `Picture shows the ${c.x === 2 ? '1st Edition' : 'normal'} version`].filter(Boolean).join('\n')
   return (
-    <figure className={`pocket ${own ? 'own' : 'missing'} ${spot ? 'spot' : ''}`} title={title}>
+    <figure className={`pocket ${own ? 'own' : 'missing'}`} title={title} data-card={PLACE.get(c)} role="button" tabIndex={0}>
       <div className="sleeve">
         {c.u && !broken
-          ? <img src={c.u} alt={`${c.n}, ${c.s} ${c.c}`} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => setBroken(true)} />
+          ? <img src={c.u} alt={`${c.n}, ${c.s} ${c.c}`} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => setBroken(true)} onLoad={e => { const i = e.currentTarget, r = i.naturalWidth / i.naturalHeight; if (r > 0.67 && r < 0.76) i.style.objectFit = 'fill' }} /> // a card fills its sleeve, so its corners are where they should be
           : <div className="nopic"><b>{c.n}</b><span>{c.s}</span><span>{c.c || c.v}</span></div>}
         {/* one line: a longer text gets smaller letters */}
         <figcaption style={{ '--len': `${c.k ?? ''} EN ${c.f ?? ''} ${c.e ? '1st Ed' : ''}`.trim().length + 1 } as React.CSSProperties}>
@@ -90,16 +103,15 @@ function Pocket({ c, spot }: { c: Card; spot?: boolean }) {
           {c.e && <i>1st Ed</i>}
         </figcaption>
       </div>
-    {spot && <Current />}
     </figure>
   )
 }
 
-const Page = memo(function Page({ cards, column, per = 9, over, spot, children }: { spot?: Card | null; over?: React.ReactNode; cards?: Card[]; per?: number; column?: number; children?: React.ReactNode }) {
+const Page = memo(function Page({ cards, column, per = 9, over, children }: { over?: React.ReactNode; cards?: Card[]; per?: number; column?: number; children?: React.ReactNode }) {
   return (
     <div className={`page ${cards?.[0]?.j ? 'big' : ''}`}>
       {/* a strip of the turning page only needs its own column of cards */}
-      {cards?.map((c, i) => column !== undefined && !c.j && i % Math.sqrt(per) !== column ? <i key={i} /> : <Pocket key={`${c.u ?? c.n}${c.v}${i}`} c={c} spot={c === spot} />)}
+      {cards?.map((c, i) => column !== undefined && !c.j && i % Math.sqrt(per) !== column ? <i key={i} /> : <Pocket key={`${c.u ?? c.n}${c.v}${i}`} c={c} />)}
       {/* pockets without a card are still there */}
       {!children && !cards?.[0]?.j && Array.from({ length: per - (cards?.length ?? 0) }, (_, i) => <figure key={`e${i}`} className="pocket" />)}
       {children}
@@ -136,9 +148,16 @@ const SETS = (() => {
 
 // space the bar above the binder takes (see .head in binder.css), and what stays free below it
 // on a PC the gap under the bar is only 12px, so the cards get bigger
-const BAR = [86, 40], PC = [66, 40], PHONE = [82, 16]
+const BAR = [86, 40], PC = [66, 40], PHONE = [66, 60]
 
 export default function App() {
+  const { saved, mine, check, save } = useSaved(), cards = useMemo(() => withSaved(saved), [saved])
+  // what all caught cards are worth together
+  const market = useMarket(), [graph, setGraph] = useState(false)
+  // the search and the graph take the place of the binder, one at a time
+  const [finding, setFinding] = useState(false), aside = graph || finding, leave = useCallback(() => { setGraph(false); setFinding(false) }, [])
+  const total = useMemo(() => market.sum(CARDS.flatMap((_, i) => cards[i].h || cards[i].p ? [IDS[i]] : []), saved), [market, cards, saved])
+  const matcher = useMemo(() => { let m: ReturnType<typeof matcherOf> | undefined; return (q: string) => (m ??= matcherOf(cards))(q) }, [cards])
   const [view, setView] = useState('caught')
   const [lang, setLang] = useState('All')
   const [at, setAt] = useState(0)
@@ -165,15 +184,21 @@ export default function App() {
     return () => { o.disconnect(); removeEventListener('resize', h) }
   }, [])
 
+  // it stays a moment longer, to slide away while the binder comes up
+  const [ghost, setGhost] = useState(false)
+  useEffect(() => { if (graph) return setGhost(true); const t = setTimeout(() => setGhost(false), 320); return () => clearTimeout(t) }, [graph])
+  // the menu also filters the graph. Caught and All: everything I have, dupes too
+  const box = view === 'dupes' ? 'Dupes' : view === 'other' ? 'Miscellaneous' : undefined, only = lang === 'All' ? undefined : lang
+  const points = useMemo(() => graph || ghost ? market.history(box || only ? market.sum(CARDS.flatMap((c, i) => (cards[i].h || cards[i].p) && (!box || c.b === box) && (!only || c.l === only) ? [IDS[i]] : []), saved) : total, { box, lang: only }) : [], [graph, ghost, market, cards, saved, total, box, only])
   const { set } = VIEWS.find(v => v.id === view)!, main = set === 'Binder', caught = view === 'caught'
   // one page at a time: 2x2 on phones, 3x3 on everything else. touch: phones and upright tablets, u swipe there
   const touch = wide < 700 || (wide < 1024 && tall > wide), cols = wide < 700 ? 2 : 3, per = cols * cols
   const pages = useMemo(() => {
-    const from = (b: string) => CARDS.filter(c => c.b === b && (lang === 'All' || c.l === lang))
+    const from = (b: string) => cards.filter(c => c.b === b && (lang === 'All' || c.l === lang))
     // Show caught: the caught binder cards, then the non-TCG ones at the end
     return toPages(caught ? [...from('Binder').filter(c => c.h || c.p), ...from('Miscellaneous')] : from(set), per)
-  }, [set, lang, caught, per])
-  const totals = useMemo(() => CARDS.filter(c => c.b === 'Binder' && (lang === 'All' || c.l === lang)), [lang])
+  }, [cards, set, lang, caught, per])
+  const totals = useMemo(() => cards.filter(c => c.b === 'Binder' && (lang === 'All' || c.l === lang)), [cards, lang])
   const have = totals.filter(c => c.h).length
 
   // on a PC u see two pages, like in a real binder: page 1 lies right of the cover, then 2 and 3 together, and so on
@@ -205,34 +230,22 @@ export default function App() {
   const [tip, setTip] = useState('') // the tip about turning pages: on, or off while it fades
   const go = useCallback((d: number) => {
     if (shut) { if (d > 0) setShut(false); return }
-    if (folded) return // still unzipping
+    if (folded || aside) return // still unzipping, or the binder isn't there now
     // the first swipe or click only takes the tip away
     if (tip === 'on') { remember(); return setTip('off') }
     if (d < 0 && !canPrev) { setTurn(null); return setShut(true) } // before the first page: close the binder
     if (d > 0 && !canNext) return
     setAt(two ? (i + d) * 2 : i + d)
     setTurn(matchMedia('(prefers-reduced-motion:reduce)').matches ? null : { from: i, d })
-  }, [i, two, canNext, canPrev, shut, folded, tip])
+  }, [i, two, canNext, canPrev, shut, folded, aside, tip])
   const [filter, setFilter] = useState(false) // the menu is open
   const [more, setMore] = useState(false) // the menu also shows the less common languages
-  // the search is a pop up. A chosen card lights up for a moment, so u see where it is
-  const [finding, setFinding] = useState(false), [spot, setSpot] = useState<Card | null>(null)
-  const openSearch = useCallback(() => setFinding(true), []), openFilter = useCallback(() => { setMore(false); setFilter(true) }, [])
-  // it waits until the cover is open and the bright light is gone
-  const [awake, setAwake] = useState(false)
-  useEffect(() => { if (shut || folded) return setAwake(false); const t = setTimeout(() => setAwake(true), FOLD_MS + 700); return () => clearTimeout(t) }, [shut, folded])
-  useEffect(() => { if (!spot || !awake) return; const t = setTimeout(() => setSpot(null), 3200); return () => clearTimeout(t) }, [spot, awake])
-  const shown = awake ? spot : null
-  const show = (c: Card) => {
-    let page = pages.findIndex(p => p.includes(c))
-    if (page < 0) {
-      setView(c.b === 'Binder' ? 'all' : 'other'); setLang('All')
-      page = toPages(CARDS.filter(x => x.b === c.b), per).findIndex(p => p.includes(c))
-    }
-    setFinding(false); setTurn(null); setAt(page); setSpot(c); setSwap(n => n + 1); setShut(false)
-  }
+  const openSearch = useCallback(() => { setGraph(false); setFinding(o => !o) }, []), openFilter = useCallback(() => { setMore(false); setFilter(true) }, [])
+  // the card that's taken out of the binder, and its pocket
+  const [out, setOut] = useState<{ i: number; from: HTMLElement } | null>(null)
+  const take = (el: HTMLElement) => { setOut({ i: +el.dataset.card!, from: el }) }
   const [swap, setSwap] = useState(0) // counts up with every other view or language: the new cards ease in
-  const pick = (f: () => void) => { f(); setShut(false); setAt(0); setTurn(null); setSwap(n => n + 1) }
+  const pick = (f: () => void) => { f(); setFinding(false); setShut(false); setAt(0); setTurn(null); setSwap(n => n + 1) }
   const [easing, setEasing] = useState(false)
   useEffect(() => { if (!swap) return; setEasing(true); const t = setTimeout(() => setEasing(false), 900); return () => clearTimeout(t) }, [swap])
 
@@ -241,19 +254,22 @@ export default function App() {
       // instead of the find bar of the browser: search, and with shift the menu
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
-        if (!e.shiftKey) { setFilter(false); return setFinding(true) }
+        if (out) return // first put the card back
+        if (!e.shiftKey) { setFilter(false); setGraph(false); return setFinding(true) }
         if (shut || folded) return // the menu is only there when the binder is open
         setFinding(false); setMore(false)
         return setFilter(o => !o)
       }
       if ((e.target as HTMLElement).closest('[role=menu],[role=dialog],input')) return
-      if (e.key === '/') { e.preventDefault(); return setFinding(true) }
+      if (e.key === '/') { e.preventDefault(); setGraph(false); return setFinding(true) }
+      const pocket = (e.target as HTMLElement).closest<HTMLElement>('.pocket[data-card]')
+      if (pocket && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (tip !== 'on' && !turn) take(pocket); return }
       if (e.key === 'ArrowRight') go(1)
       if (e.key === 'ArrowLeft') go(-1)
     }
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
-  }, [go, shut, folded])
+  }, [go, shut, folded, out, tip, turn])
 
   // the turning page lies flat again after the animation
   useEffect(() => {
@@ -275,20 +291,27 @@ export default function App() {
   const arrow = (d: number) => (
     <button className="sr-only" disabled={d > 0 ? !canNext && !shut : shut} onClick={() => go(d)} aria-label={d > 0 ? (shut ? 'Open the binder' : 'Next page') : 'Previous page'} />
   )
-  // click anywhere on the page for the next one, the card backs (or the left one of two pages) to go back; next to the binder works the same. The logo closes it; pressing and moving away is not a click
+  // a click on a card takes it out. Right of the binder, or an empty part of the page, is the next one; left of it, the card backs or the empty part of the left page goes back. The logo closes it; pressing and moving away is not a click
   // clicks in the open menu also arrive here, but the menu isn't a part of the page itself, so they don't count
   const press = useRef<[number, number] | null>(null)
   const flip = (e: React.MouseEvent) => {
     const p = press.current, at = e.target as HTMLElement, r = area.current!.getBoundingClientRect()
     press.current = null
-    if (!p || !e.currentTarget.contains(at) || Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 6) return
+    if (!p || !e.currentTarget.contains(at) || Math.hypot(e.clientX - p[0], e.clientY - p[1]) > (touch ? 10 : 6)) return
+    if (aside) { if (!at.closest('.sum,button')) leave(); return } // a click next to the search or the graph brings the binder back
     if (at.closest('button,.patch')) return
     // just missed the menu button, the logo or the search: do nothing
     if (!shut && [...document.querySelectorAll('.chip,.many,.logo')].some(b => { const s = b.getBoundingClientRect(); return e.clientX > s.left - 28 && e.clientX < s.right + 28 && e.clientY > s.top - 28 && e.clientY < s.bottom + 20 })) return
     if (shut) { if (at.closest('.cover')) { sparks(e.clientX, e.clientY); setShut(false) } return }
     if (folded) return // still unzipping
+    if (tip !== 'on') {
+      // also when u just hit the seam next to it
+      const near = [...area.current!.querySelectorAll<HTMLElement>('.sheet.left .pocket[data-card],.sheet.right .pocket[data-card]')]
+      const card = at.closest('.stage') && near.find(b => { const s = b.getBoundingClientRect(); return e.clientX > s.left - 4 && e.clientX < s.right + 4 && e.clientY > s.top - 4 && e.clientY < s.bottom + 4 })
+      if (card) { if (!turn) take(card); return }
+    }
     const off = e.clientX - r.left - r.width / 2
-    const d = off > (two ? 0 : -half) ? 1 : -1
+    const d = at.closest('.sheet.left') && !two ? -1 : off > (two ? 0 : -half) ? 1 : -1
     // left of the binder on the first page: nothing to go back to, and only the binder itself closes there
     if (d < 0 && !canPrev && (!at.closest('.stage') || off < -reachL)) return
     if (tip !== 'on' && (d > 0 ? canNext : canPrev)) sparks(e.clientX, e.clientY)
@@ -311,10 +334,10 @@ export default function App() {
     return () => { removeEventListener('pointerdown', down); removeEventListener('pointerup', up); removeEventListener('pointercancel', stop) }
   }, [touch, shut, go])
 
-  // on a PC: scroll down for the next page, up to go back. One scroll turns one page, also when a touchpad keeps rolling after u let go
+  // scroll down for the next page, up to go back. One scroll turns one page, also when a touchpad keeps rolling after u let go
   const wheel = useRef({ turned: 0, last: 0, size: 0 })
   useEffect(() => {
-    if (touch || folded) return
+    if (folded) return
     const roll = (e: WheelEvent) => {
       const size = Math.abs(e.deltaY), was = wheel.current, now = performance.now()
       if (e.ctrlKey || size < 4 || size < Math.abs(e.deltaX) || document.querySelector('[role=menu],[role=dialog]')) return // zooming, sideways, or in the menu or the search
@@ -329,7 +352,7 @@ export default function App() {
     }
     addEventListener('wheel', roll, { passive: true })
     return () => removeEventListener('wheel', roll)
-  }, [touch, folded, go, tip, canNext, canPrev])
+  }, [folded, go, tip, canNext, canPrev])
 
   // while a page turns: the old and new pages lie flat, and one two-sided page moves over the rings
   const from = turn ? turn.from : i, low = Math.min(i, from), high = Math.max(i, from)
@@ -346,17 +369,17 @@ export default function App() {
 
   // one button for everything u can choose: which cards, and which language
   const chosen = VIEWS.find(v => v.id === view)!
-  const size = view === 'caught' ? `${have} / ${totals.length}` : view === 'all' ? totals.length : CARDS.filter(c => c.b === set && (lang === 'All' || c.l === lang)).length
+  const size = view === 'caught' ? `${have} / ${totals.length}` : view === 'all' ? totals.length : cards.filter(c => c.b === set && (lang === 'All' || c.l === lang)).length
   const language = (l: string) => <Menu.RadioItem key={l} value={l} className="item">{l === 'All' ? <span className="every"><Globe />All languages</span> : l}<Menu.ItemIndicator><Check /></Menu.ItemIndicator></Menu.RadioItem>
   const menu = (
     <Menu.Root open={filter} onOpenChange={o => { setFilter(o); if (o) setMore(false) }}>
       <Menu.Trigger className="chip" aria-label={`${chosen.label}, choose cards and language`}>
         {/* phones: the icon instead of the word */}
         {phone && <chosen.icon />}
-        {(!phone || CODE[lang]) && <span>{[!phone && chosen.label.replace(' Pikas', ''), CODE[lang]].filter(Boolean).join(' · ')}</span>}<span className="num">{size}</span><ChevronDown />
+        {(!phone || CODE[lang]) && <span>{[!phone && chosen.label.replace(' Pikas', ''), CODE[lang]].filter(Boolean).join(' ')}</span>}<span className="num">{size}</span><ChevronDown />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content className="menu" side="bottom" align="start" sideOffset={6} collisionPadding={12}>
+        <Menu.Content className="menu" side={phone ? 'top' : 'bottom'} align="start" sideOffset={6} collisionPadding={12}>
           <Menu.RadioGroup value={view} onValueChange={v => pick(() => setView(v))}>
             {VIEWS.map(({ id, label, icon: Icon }) => <Menu.RadioItem key={id} value={id} className="item"><Icon />{label}</Menu.RadioItem>)}
           </Menu.RadioGroup>
@@ -400,23 +423,25 @@ export default function App() {
     return () => { clearTimeout(t); removeEventListener('pointerdown', start, true); removeEventListener('keydown', start, true) }
   }, [adrift])
   // first time here and no page turned for 10 seconds: show how to turn the pages
-  const learned = i > 0, teach = !folded && !shut && !learned && canNext
+  const learned = i > 0, teach = !aside && !folded && !shut && !learned && canNext && !out
   useEffect(() => { if (learned) remember(); if (!teach || knows()) return setTip(t => t === 'on' ? '' : t); const t = setTimeout(() => setTip('on'), FOLD_MS + 10000); return () => clearTimeout(t) }, [teach, learned])
 
   useEffect(() => { if (tip !== 'off') return; const t = setTimeout(() => setTip(''), 520); return () => clearTimeout(t) }, [tip])
   const memo = useMemo(() => tip ? (
     <div className={`dim ${tip}`} role="status">
-      <Say>{touch ? 'Swipe to flip!' : 'Click to flip!'}</Say>
+      <Say>{touch ? 'Swipe to flip!' : 'Click the side to flip!'}</Say>
       <div className={touch ? 'swiping' : 'tapping'}>
         {!touch && <svg className="pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" aria-hidden><path d="M12 6.500V2M6.500 8.500L3 5.500M17.500 8.500L21 5.500M5.500 14L1.500 14.500M18.500 14L22.500 14.500" /></svg>}
         <Hand />
       </div>
+      <p>{touch ? 'Tap' : 'Click'} a card to take it out</p>
     </div>
   ) : null, [tip, touch])
 
-  const search = <button className="many" title={touch ? 'Search' : `Search (${KEY} + F)`} aria-label="Search" onClick={openSearch}><Search /></button>
+  const worth = market.ready && <button className="chip total" title={graph ? 'Back to the binder' : 'Show the graph'} aria-pressed={graph} aria-label={`Worth ${cost(Math.round(total), market.money)}, show the graph`} onClick={() => { setFinding(false); setGraph(!graph) }}><span className="num">{cost(Math.round(total), market.money)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 17L9 11L13 15L21 7" /></svg></button>
+  const search = <button className="many" title={touch ? 'Search' : `Search (${KEY} + F)`} aria-label="Search" aria-pressed={finding} onClick={openSearch}><Search /></button>
   const many = (
-    <button className="many" title={two ? 'Show 1 page' : 'Show 2 pages'} aria-label={two ? 'Show 1 page' : 'Show 2 pages'} onClick={() => {
+    <button className="many" disabled={aside /* no binder to see it on */} title={two ? 'Show 1 page' : 'Show 2 pages'} aria-label={two ? 'Show 1 page' : 'Show 2 pages'} onClick={() => {
       setDouble(!two); setTurn(null); setSwap(n => n + 1)
       try { localStorage.setItem(DOUBLE, two ? '0' : '1') } catch { /* not allowed here: it starts with two pages again */ }
     }}>
@@ -426,15 +451,15 @@ export default function App() {
   )
 
   return (
-    <main className={`desk ${folded ? '' : 'open'} flex min-h-svh flex-col overflow-clip`} onPointerDown={e => { press.current = e.currentTarget.contains(e.target as Node) ? [e.clientX, e.clientY] : null }} onClick={flip}>
+    <main className={`desk ${folded ? '' : 'open'} ${aside ? 'aside' : ''} ${finding ? 'seeking' : ''} flex min-h-svh flex-col overflow-clip`} onPointerDown={e => { press.current = e.currentTarget.contains(e.target as Node) ? [e.clientX, e.clientY] : null }} onClick={flip}>
         <Space w={wide} h={tall} />
         {/* slides in when the binder opens */}
-        <div className={`head ${phone ? 'rows' : touch ? '' : 'near'} ${folded ? '' : 'on'}`} style={touch ? undefined : { height: HEAD, width: Math.max(520, span(alone, cols, scale) * 2) }} inert={folded}>
-          {menu}
-          <button className="logo" title="Close the binder" aria-label="Close the binder" onClick={() => { setTurn(null); setShut(true) }}><Title className="h-[34px] w-auto" /></button>
-          {touch ? search : <div className="corner">{many}{search}</div>}
+        <div className={`head ${phone ? 'rows' : touch ? '' : 'near'} ${folded ? '' : 'on'}`} style={touch ? undefined : { height: HEAD, width: Math.max(580, Math.min(width - 48, half * 2 * (1 + spread))) }} inert={folded}>
+          <button className="logo" title="Close the binder" aria-label="Close the binder" onClick={() => { leave(); setTurn(null); setShut(true) }}><Title className="h-[34px] w-auto" /></button>
+          {!phone && menu}
+          {!phone && <div className="tools">{worth}{!touch && many}{search}</div>}
         </div>
-        <div ref={area} className={`area ${folded ? 'middle' : ''} ${easing ? 'easing' : ''}`} style={{ '--mid': `${(FOOT - HEAD - over) / 2}px` } as React.CSSProperties}>
+        <div ref={area} className={`area ${folded ? 'middle' : ''} ${easing ? 'easing' : ''} ${finding ? 'away' : graph ? 'below' : ''}`} inert={aside} style={{ '--peek': `${tall - (area.current?.offsetTop ?? HEAD) - (phone ? 44 : tall < 430 ? 34 : 64)}px`, '--mid': `${(FOOT - HEAD - over) / 2}px` } as React.CSSProperties}>
           {/* a soft glow behind the binder: one for the open and one for the closed binder */}
           <div className={`glow ${folded ? '' : 'lit'}`} style={{ left: Math.max(-40, width / 2 - reachL), right: Math.max(-40, width / 2 - reachR) }} />
           <div className={`glow cover-glow ${folded ? 'lit' : ''}`} />
@@ -446,15 +471,21 @@ export default function App() {
                 cue={hint && <span className="cue"><Say>Unzip me!</Say><Hand /></span>}
                 onUnzip={(left, x, y) => { zipLeft.current = left; sparks(x, y); setShut(false) }}
                 width={width} tall={tall} w={w} spread={spread} done={done} turn={low === high ? null : turn}
-                left={!low ? two ? <Controls onSearch={openSearch} onFilter={openFilter} /> : null : two ? <Page key={`${swap} ${low}`} cards={pages[low * 2 - 1]} per={per} spot={shown} /> : <Rear cards={pages[low - 1]} per={per} />}
-                right={<Page key={`${swap} ${high}`} per={per} cards={pages[two ? high * 2 : high]} over={memo} spot={shown}>{pages.length ? undefined : none}</Page>}
+                left={!low ? two ? <Controls onSearch={openSearch} onFilter={openFilter} /> : null : two ? <Page key={`${swap} ${low}`} cards={pages[low * 2 - 1]} per={per} /> : <Rear cards={pages[low - 1]} per={per} />}
+                right={<Page key={`${swap} ${high}`} per={per} cards={pages[two ? high * 2 : high]} over={memo}>{pages.length ? undefined : none}</Page>}
                 front={turn ? k => <Page cards={pages[two ? low * 2 : low]} per={per} column={k} /> : undefined}
                 back={turn ? k => two ? <Page cards={pages[low * 2 + 1]} per={per} column={k} /> : <Rear cards={pages[low]} per={per} column={k} /> : undefined}
               />
           </div>
         </div>
-        <Finder touch={touch} sets={SETS} open={finding} onOpen={setFinding} find={q => { const m = matcher(q), hits = CARDS.filter(c => c.b !== 'Dupes' && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return hits.sort((a, b) => same(b) - same(a)) }} isOther={isOther} onPick={show} />
-        <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }} />
+        <Finder touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={l => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || c.l === l)).map(c => c.s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} find={(q, own, lang, set) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => c.b !== 'Dupes' && (own === 'All' || (own === 'Caught') === !!(c.h || c.p)) && (!lang || c.l === lang) && (!set || c.s === set) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return hits.sort((a, b) => same(b) - same(a)) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
+        {invited && <Connect onDone={check} />}
+        {(graph || ghost) && points.length > 0 && <Worth out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
+        {out && <BigCard show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
+        <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }}>
+          {/* phones: the menu and the search below the binder, close to the thumb */}
+          {phone && <div className={`tray ${folded ? '' : 'on'}`} style={{ top: -over, height: FOOT }} inert={folded}>{worth}{menu}{search}</div>}
+        </div>
     </main>
   )
 }

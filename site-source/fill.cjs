@@ -1,0 +1,4 @@
+const fs=require('fs'),{pick,d}=require('./rules.cjs'),idOf=c=>[c.b,c.l,c.n,c.s,c.c,c.v].join('|');
+const rows=d.map(c=>[c,pick(c)]).filter(e=>e[1]).map(([c,p])=>[idOf(c),p.l,p.id,p.tp,p.cm,p.holo]),mine=d.filter(c=>c.h||c.p).map(idOf);
+console.log(rows.length,new Set(rows.map(r=>r[0])).size,'cards, pages to ask',new Set(rows.map(r=>r[1]+r[2])).size,'mine',mine.length,new Set(mine).size);console.log(rows.filter(r=>!/^[A-Za-z0-9.-]{3,40}$/.test(r[2])));
+if(process.argv[2]=='go')fetch('https://vdmkllcsvzolvjbxycum.supabase.co/rest/v1/rpc/fill_sources',{method:'POST',headers:{apikey:'sb_publishable_PL3Bs_QyrGTRKXpv2gVPKw_455iujym','content-type':'application/json'},body:JSON.stringify({device_key:fs.readFileSync('test-key.txt','utf8').trim(),rows,mine})}).then(async r=>console.log(r.status,await r.text()))

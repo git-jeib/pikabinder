@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Grade } from './saved'
+import { pattern } from './foil'
+import { drawBack } from './wear'
+
+// the other side, with the marks of its condition
+function Back({ id, grade }: { id: string; grade?: Grade | null }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let on = true
+    const t = setTimeout(() => drawBack(canvas.current!, id, grade, () => on), 950) // when it has landed, so the flight stays smooth
+    return () => { on = false; clearTimeout(t) }
+  }, [id, grade])
+  return <canvas ref={canvas} />
+}
+
+const CARD = 63 / 88, MOST = 4
+// a card with real thickness: it leans to the pointer or finger, light slides over it and foil cards get their colors. Left alone it sways a little
+export function Solid({ src, alt, foil, id, grade, over, away, like, onZoom, onError }: { onZoom: (in_: boolean) => void; src: string; alt: string; foil?: string; id?: string; grade?: Grade | null; over: boolean; away: boolean; like: HTMLElement | null; onError: () => void }) {
+  const solid = useRef<HTMLDivElement>(null), leaves = useRef(away)
+  leaves.current = away
+  // the picture in the binder is the same one, so its shape is known before this one is there
+  const [ar, setAr] = useState(() => like instanceof HTMLImageElement && like.naturalWidth ? like.naturalWidth / like.naturalHeight : CARD)
+  const card = ar > 0.67 && ar < 0.76 // stickers and coins are no cards: no edge, no gloss
+
+  useEffect(() => {
+    const el = solid.current!, hold = el.parentElement!
+    const quiet = matchMedia('(prefers-reduced-motion:reduce)').matches
+    let aim: [number, number] | null = null, x = 0, y = 0, frame = 0
+    // zoom: how much bigger, and how far it's moved; at: where it is now on its way there
+    const zoom = { k: 1, x: 0, y: 0 }, at = { k: 1, x: 0, y: 0 }, room = hold.closest<HTMLElement>('.taken')!, fingers = new Map<number, PointerEvent>()
+    let big = false
+    const set = (k: number, px: number, py: number) => {
+      k = Math.max(1, Math.min(MOST, k))
+      if (k < 1.04) { k = 1; px = py = 0 }
+      const mx = (hold.offsetWidth * k) / 2, my = (hold.offsetHeight * k) / 2 // the card never leaves the screen
+      Object.assign(zoom, { k, x: Math.max(-mx, Math.min(mx, px)), y: Math.max(-my, Math.min(my, py)) })
+      if (big !== k > 1) { big = k > 1; onZoom(big) }
+    }
+    // zoom in on one point, so what's under the pointer or between the fingers stays there
+    const mid = () => { const r = hold.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
+    const into = (k: number, cx: number, cy: number) => { const [mx, my] = mid(), q = Math.max(1, Math.min(MOST, k)) / zoom.k; set(k, cx - mx - (cx - mx - zoom.x) * q, cy - my - (cy - my - zoom.y) * q) }
+    const start = performance.now()
+    const tick = (t: number) => {
+      const s = (t - start) / 1000, soft = Math.min(1, s / 2) // still flat while it flies in
+      const [ax, ay] = quiet ? [0, 0] : aim ?? [Math.sin(s * 0.8) * 0.3 * soft, Math.cos(s * 0.62) * 0.22 * soft]
+      x += (ax - x) * 0.12; y += (ay - y) * 0.12
+      for (const [k, v] of [['--x', x], ['--y', y], ['--tilt', Math.min(1, Math.hypot(x, y))]] as const) el.style.setProperty(k, v.toFixed(4))
+      if (leaves.current && zoom.k > 1) set(1, 0, 0) // small again on its way back
+      for (const p of ['k', 'x', 'y'] as const) at[p] += (zoom[p] - at[p]) * (quiet ? 1 : 0.3)
+      const lean = 1 / at.k; el.style.setProperty('--lean', lean.toFixed(3)); el.style.translate = `${at.x.toFixed(2)}px ${at.y.toFixed(2)}px`; el.style.scale = at.k.toFixed(4)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    const down = (e: PointerEvent) => { if (!fingers.size) moved = 0; if ((e.target as HTMLElement).closest('.edit,.priced,button')) return; fingers.set(e.pointerId, e) }
+    let moved = 0
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && !e.buttons) fingers.delete(e.pointerId) // let go outside the window
+      const was = fingers.get(e.pointerId)
+      if (was) {
+        const dx = e.clientX - was.clientX, dy = e.clientY - was.clientY
+        moved += Math.hypot(dx, dy)
+        const other = [...fingers.values()].find(o => o.pointerId !== e.pointerId)
+        fingers.set(e.pointerId, e)
+        if (other) {
+          const far = (a: PointerEvent) => Math.hypot(a.clientX - other.clientX, a.clientY - other.clientY)
+          moved = 99; aim = null
+          into(zoom.k * (far(e) / Math.max(1, far(was))), (e.clientX + other.clientX) / 2, (e.clientY + other.clientY) / 2)
+          if (zoom.k > 1) set(zoom.k, zoom.x + dx / 2, zoom.y + dy / 2)
+          return
+        }
+        if (zoom.k > 1) set(zoom.k, zoom.x + dx, zoom.y + dy)
+      }
+      if (!hold.contains(e.target as Node)) { aim = null; return }
+      const r = (zoom.k > 1 ? room : hold).getBoundingClientRect(), c = (v: number) => Math.max(-1, Math.min(1, v))
+      aim = [c(((e.clientX - r.left) / r.width) * 2 - 1), c(((e.clientY - r.top) / r.height) * 2 - 1)]
+    }
+    const rest = () => { aim = null }
+    const up = (e: PointerEvent) => { fingers.delete(e.pointerId); if (e.pointerType !== 'mouse') rest() }
+    // after dragging or pinching the finger comes up: that's not a click
+    // zoomed in, two taps make it small again. So one tap waits a moment before it flips the card
+    let tap = 0
+    const click = (e: MouseEvent) => {
+      const dragged = moved > 8; moved = 0
+      if (!e.detail) return // from the keyboard, or the tap that waited
+      const twice = zoom.k > 1 && !dragged && el.contains(e.target as Node)
+      if (dragged || twice) { e.stopPropagation(); e.preventDefault() }
+      if (!twice) return
+      if (tap) { clearTimeout(tap); tap = 0; set(1, 0, 0) } else { const on = e.target as HTMLElement; tap = window.setTimeout(() => { tap = 0; on.click() }, 280) }
+    }
+    const wheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest('.edit,.priced')) return
+      e.preventDefault()
+      into(zoom.k * Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? 0.012 : 0.0028)), e.clientX, e.clientY)
+    }
+    const on = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up } as unknown as Record<string, EventListener>
+    for (const k in on) room.addEventListener(k, on[k])
+    room.addEventListener('pointerleave', rest); room.addEventListener('click', click, true); room.addEventListener('wheel', wheel, { passive: false })
+    return () => { clearTimeout(tap); cancelAnimationFrame(frame); for (const k in on) room.removeEventListener(k, on[k]); room.removeEventListener('pointerleave', rest); room.removeEventListener('click', click, true); room.removeEventListener('wheel', wheel) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const part = foil && /reverse/i.test(foil) ? 'around' : ''
+  return (
+    <div ref={solid} className={`solid ${card ? 'card' : ''}`} style={{ aspectRatio: ar, ...(ar >= CARD ? { width: '100%' } : { height: '100%' }) }}>
+      {card && <i className="under" />}
+      <div className={`turn ${over ? 'over' : ''}`}>
+      {card && <><i className="edge" /><i className="edge" /><i className="edge" /></>}
+      {id && <div className="face rearface"><Back id={id} grade={grade} />{card && <i className="gloss" />}</div>}
+      <div className="face">
+        <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={onError} onLoad={e => setAr(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+        {card && foil && <>
+          <i className={`foil ${part}`} />
+          {/* the texture of this very card: only the fine bright details of its picture are left over (its sparkles, lines and stars), and those catch the light */}
+          <svg className="none" aria-hidden><filter id="fine" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feColorMatrix type="saturate" values="0" result="gray" /><feGaussianBlur stdDeviation="4" />
+            <feComponentTransfer result="soft"><feFuncR type="linear" slope="-1" intercept="1" /><feFuncG type="linear" slope="-1" intercept="1" /><feFuncB type="linear" slope="-1" intercept="1" /></feComponentTransfer>
+            <feComposite in="gray" in2="soft" operator="arithmetic" k2=".5" k3=".5" />
+            <feComponentTransfer><feFuncR type="linear" slope="7" intercept="-3.68" /><feFuncG type="linear" slope="7" intercept="-3.68" /><feFuncB type="linear" slope="7" intercept="-3.68" /></feComponentTransfer>
+          </filter></svg>
+          <div className={`etch ${part}`}><img src={src} alt="" referrerPolicy="no-referrer" draggable={false} /><i /></div>
+          {pattern(foil) && <div className={`print ${part}`}><i className="foil" style={pattern(foil)} /></div>}
+        </>}
+        {card && <i className="gloss" />}
+      </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,145 @@
+import { CODE, version } from './codes'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Dialog } from 'radix-ui'
+import { Ellipsis, Plus, X } from 'lucide-react'
+import { Edit, type At } from './Edit'
+import { Solid } from './Solid'
+import { GRADES, type Grade, type Item, type Money, type Saved } from './saved'
+import { Pokeball } from './Pokeball'
+
+// r release date, a artist, f holo type; the other letters are explained in App.tsx
+export type Shown = { l: string; n: string; s: string; c: string; v: string; u?: string; h?: number; p?: string; x?: number; r?: string; a?: string; f?: string; i?: string[] }
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches
+
+// the card slides up out of its sleeve, still inside the 3D binder, and from there flies to the middle of the screen
+function Flight({ card, id, grade, from, back, onZoom, onGone }: { onZoom: (z: boolean) => void; card: Shown; id?: string; grade?: Grade | null; from: HTMLElement; back: boolean; onGone: () => void }) {
+  const big = useRef<HTMLDivElement>(null), [broken, setBroken] = useState(false), [over, setOver] = useState(false)
+  const flip = id && card.u && !broken ? () => setOver(o => !o) : undefined
+  const pic = useRef(from.querySelector<HTMLElement>('.sleeve > img, .sleeve > .nopic, .thumb')), flat = !!pic.current?.matches('.thumb') // from the search: no sleeve to come out of
+  const slid = [{ transform: 'none' }, { transform: 'translateY(-102%)', opacity: 1, filter: 'none' }]
+  // how the big card has to be moved and scaled to lie exactly on the small one
+  const onto = () => {
+    const el = big.current!, b = el.getBoundingClientRect(), r = pic.current!.getBoundingClientRect()
+    return `translate(${r.left + r.width / 2 - b.left - b.width / 2}px,${r.top + r.height / 2 - b.top - b.height / 2}px) scale(${r.width / b.width},${r.height / b.height})`
+  }
+
+  useLayoutEffect(() => {
+    const el = big.current!, small = pic.current, layer = from.closest<HTMLElement>('.layer')
+    let off = false, up: Animation | undefined
+    if (small) {
+      from.style.zIndex = '6' // above the pockets around it
+      if (layer) layer.style.setProperty('overflow', 'visible', 'important') // the top row leaves the page
+      if (calm()) small.style.visibility = 'hidden'
+      else if (flat) { small.style.visibility = 'hidden'; el.animate([{ transform: onto() }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.75,.2,1)' }) }
+      else {
+        el.style.visibility = 'hidden'
+        up = small.animate(slid, { duration: 400, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' })
+        up.finished.then(() => {
+          if (off) return
+          el.style.visibility = ''; small.style.visibility = 'hidden'
+          el.animate([{ transform: onto() }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.2,.75,.2,1)' })
+        }).catch(() => {})
+      }
+    }
+    return () => {
+      off = true
+      up?.cancel()
+      from.style.zIndex = ''
+      layer?.style.removeProperty('overflow')
+      if (small) small.style.visibility = ''
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // and the same way back into the sleeve
+  useEffect(() => {
+    if (!back) return
+    const el = big.current!, small = pic.current
+    let off = false
+    const end = () => { if (!off) onGone() }
+    if (calm()) end()
+    else if (!small || !from.isConnected) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished.then(end, end)
+    else {
+      const down = () => {
+        if (off) return
+        if (flat) return end()
+        small.style.visibility = ''; el.style.visibility = 'hidden'
+        small.getAnimations().forEach(a => a.cancel())
+        small.animate([...slid].reverse(), { duration: 340, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).finished.then(end, end)
+      }
+      // closed again before it was out of the sleeve
+      if (el.style.visibility === 'hidden') down()
+      else {
+        const now = getComputedStyle(el).transform // it can still be on its way
+        el.getAnimations().forEach(a => a.cancel())
+        el.animate([{ transform: now === 'none' ? 'none' : now }, { transform: onto() }], { duration: 380, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'forwards' }).finished.then(down, down)
+      }
+    }
+    return () => { off = true }
+  }, [back]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className={`bigcard ${flip ? 'flips' : ''}`} ref={big} {...(flip && { role: 'button', tabIndex: 0, 'aria-label': 'Flip the card', onClick: (e: React.MouseEvent) => { if (back) return; e.stopPropagation(); flip() }, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip() } } })}>
+      {card.u && !broken ? <Solid src={card.u} alt={`${card.n}, ${card.s} ${card.c}`} foil={card.f} id={id} grade={grade} over={over && !back} away={back} onZoom={onZoom} like={flat ? pic.current!.querySelector<HTMLElement>('img') : pic.current} onError={() => setBroken(true)} /> : <div className="nopic"><b>{card.n}</b><span>{card.s}</span><span>{card.c || card.v}</span></div>}
+    </div>
+  )
+}
+
+// one card taken out of the binder: big, with its details. A click on it turns it over, a click next to it puts it back (id: its name, only for cards with a Pokémon back)
+// on my own devices it can be added or changed here (onSave)
+export function BigCard({ card, id, from, now, show, market, onSave, onGone }: { show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
+  const [back, setBack] = useState(false), [edit, setEdit] = useState(false), [zoomed, setZoomed] = useState(false)
+  const leave = useCallback(() => setBack(true), []), away = () => edit ? shut() : leave() // first only the form closes
+  // the form fades away, then the details fade in
+  const hold = useRef<HTMLDivElement>(null), going = useRef(false)
+  const shut = () => {
+    const el = hold.current
+    if (!el || calm()) return setEdit(false)
+    if (going.current) return
+    going.current = true
+    const end = () => { going.current = false; setEdit(false) }
+    el.style.pointerEvents = 'none'
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' }).finished.then(end, end)
+  }
+  const own = card.h || card.p, price = !own && id ? show(['NM', null]) : null, mark = now?.caught ? now : undefined, copies: Item[] = own && id ? mark?.items?.length ? mark.items : [['NM', null]] : [] // nothing chosen: one Near Mint
+  const [at, setAt] = useState<At>() // where I clicked, so the form starts there
+  const openAt = (where?: At) => (e: React.MouseEvent) => { e.stopPropagation(); setAt(where); setEdit(true) }, open = openAt(), can = !!onSave && !!own
+  // the tap that closes a menu does only that: it doesn't also close the form or turn the card
+  const closing = useRef(false)
+  useEffect(() => {
+    const down = () => { closing.current = !!document.querySelector('.menu') }
+    addEventListener('pointerdown', down, true)
+    return () => removeEventListener('pointerdown', down, true)
+  }, [])
+  return (
+    <Dialog.Root open onOpenChange={away}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={`dark ${back ? 'gone' : ''}`} />
+        <Dialog.Content className={`taken ${back ? 'gone' : zoomed ? 'zoomed' : ''}`} aria-describedby={undefined} onClick={away} onClickCapture={e => { if (closing.current && e.detail && e.currentTarget.contains(e.target as Node)) e.stopPropagation() }} onInteractOutside={e => e.preventDefault() /* it fills the screen: only a tap that closes a menu lands outside */} onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }) }}>
+          <Flight card={card} id={id} grade={copies[0]?.[0]} from={from} back={back} onZoom={setZoomed} onGone={onGone} />
+          <div className={`facts ${edit ? 'editing' : ''}`}>
+            <div className="name"><Dialog.Title className={onSave && own && !edit ? 'can' : undefined} onClick={onSave && own && !edit ? open : undefined}>{card.n}</Dialog.Title>{'\u2002'}<span className="set">{[(card.i?.[0] ?? card.s).replace(/Promos/, 'Promo'), card.i ? card.p!.split(' ').pop() : card.c].filter(Boolean).join(', ')}</span>{onSave && own && <button className="change" style={edit ? { visibility: 'hidden' } : undefined} aria-label="Edit condition and price" title="Edit" onClick={open}><Ellipsis /></button>}</div>
+            <p className="kind"><span className={own ? 'ball' : 'ball not'} role="img" aria-label={own ? 'Caught' : 'Not caught yet'} title={own ? 'Caught' : 'Not caught yet'}><Pokeball /></span>{[CODE[card.i ? card.p!.split(' ')[0] : card.l], version(card), card.i ? card.i[1] : card.r?.slice(0, 4)].filter(Boolean).map(t => <span key={t as string}>{t} </span>)}</p>
+            {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit market={market} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
+              {/* every condition I have, with what it's worth */}
+              {(copies.length > 0 || price || (onSave && !own)) && (
+                <div className={`worth ${copies.length > 1 ? 'priced' : ''}`}>
+                  {price && <div><b className="cost">{price}</b></div>}
+                  {copies.map((c, i) => { const [g] = c, price = show(c, mark?.currency); return (
+                    <div key={i}>
+                      {copies.length > 1 && <span>#{i + 1}</span>}
+                      {price && (can ? <button className="cost" title="Edit price" onClick={openAt({ row: i, price: true })}>{price}</button> : <b className="cost">{price}</b>)}
+                      {!price && can && <button className="noprice" onClick={openAt({ row: i, price: true })}>Add price</button>}
+                      {can ? <button title={`${GRADES[g]}, edit`} onClick={openAt({ row: i })}>{g}</button> : <i title={GRADES[g]}>{g}</i>}
+                    </div>
+                  ) })}
+                  {onSave && !own && <button className="plusone" onClick={open}><Plus />Add card</button>}
+                </div>
+              )}
+            </>}
+          </div>
+          <button className="close" aria-label="Put the card back" onClick={e => { e.stopPropagation(); leave() }}><X /></button>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

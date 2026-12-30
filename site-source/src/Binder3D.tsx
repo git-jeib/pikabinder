@@ -28,10 +28,11 @@ export const unzipMs = (zip: number) => ZIP_MS * (Math.max(0, zip - 0.74) / 1.3 
 export const FOLD_MS = 650
 export const pageSize = (w: number, cols: number) => ({ pw: w * cols + GAP * (cols + 1), ph: w * 1.397 * cols + GAP * (cols + 1) })
 // the biggest card that fits, with one page in the middle; scale = how much smaller the binder parts are there
-const VIEW = 8 // how much of the spine is in view left of the middle on phones and tablets
+// how much is in view left of the middle when there's one page: only a bit of the spine, and on phones also the edge of the page before
+const view = (cols: number) => cols === 2 ? 58 : 8
 export const fit = (area: number, h: number, cols: number, scale: number) => {
   const gaps = GAP * (cols + 1)
-  const wide = (area * 0.985 - scale * (VIEW + GUTTER + EDGE + TAPE + gaps)) / cols
+  const wide = (area * 0.985 - scale * (view(cols) + GUTTER + EDGE + TAPE + gaps)) / cols
   return Math.min(wide, (h - scale * ((EDGE + TAPE) * 2 + gaps)) / cols / 1.397)
 }
 // 10% closer: the zipper may run off the screen, but never the cards. low = room from the top of the binder to the bottom of the screen
@@ -39,7 +40,7 @@ export const ZOOM = 1.1
 export const zoomed = (w: number, area: number, low: number, cols: number, scale: number) => {
   const gaps = GAP * (cols + 1), rim = EDGE + TAPE + GAP
   area /= 1.035 // the pages lie a bit closer to the camera, so they look bigger
-  const wide = (area - 4 - scale * (gaps + VIEW + GUTTER + EDGE + TAPE - rim * 2)) / cols
+  const wide = (area - 4 - scale * (gaps + view(cols) + GUTTER + EDGE + TAPE - rim * 2)) / cols
   return Math.max(w, Math.min(w * ZOOM, wide, (low - 8 - scale * (gaps + (EDGE + TAPE) * 2 - rim)) / cols / 1.397))
 }
 // two pages next to each other: each gets half of the screen
@@ -397,7 +398,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const pose = () => {
       const e = fold < 0.5 ? 4 * fold ** 3 : 1 - (2 - 2 * fold) ** 3 / 2, wide = boardW + SPINE * 2 * e, small = 1 + (closed - 1) * e
       // the page is in the middle; the opened cover lies left of it, on small screens that's outside the screen
-      body.position.x = -(((SPINE + boardW + TAPE - VIEW) / 2) * (1 - e) * (1 - apart) + middle * e) * scale * small - left * e
+      body.position.x = -(((SPINE + boardW + TAPE - view(cols)) / 2) * (1 - e) * (1 - apart) + middle * e) * scale * small - left * e
       body.position.y = -drop * e
       body.position.z = (-SHUT / 2) * e * scale
       body.scale.setScalar(scale * small) // the closed binder is closer to u, so it's a bit smaller to fit
