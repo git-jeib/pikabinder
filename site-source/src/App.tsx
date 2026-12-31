@@ -8,7 +8,9 @@ import { searcher, isOther } from './search'
 import { eraIn, eraOf } from './era'
 import { foilOf, nickOf } from './nick'
 import cardBack from './back.jpg'
-import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, FOLD_MS, unzipMs } from './Binder3D'
+import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, SLIP_MS, FOLD_MS, unzipMs } from './Binder3D'
+import { slow } from './slow'
+import { useLikes } from './likes'
 import { Cover } from './Cover'
 import { Finder, CONDS, PLAIN, SORTS, WORN, type Sort, type View } from './Finder'
 import { choice, MOVES, Panel, SHORT } from './Drill'
@@ -115,9 +117,9 @@ function Pocket({ c }: { c: Card }) {
   )
 }
 
-const Page = memo(function Page({ cards, column, per = 9, over, children }: { over?: React.ReactNode; cards?: Card[]; per?: number; column?: number; children?: React.ReactNode }) {
+const Page = memo(function Page({ cards, column, per = 9, over, way, state = '', children }: { state?: 'own' | 'wait' | 'own slip' | ''; way?: number; over?: React.ReactNode; cards?: Card[]; per?: number; column?: number; children?: React.ReactNode }) {
   return (
-    <div className={`page ${cards?.[0]?.j ? 'big' : ''}`}>
+    <div className={`page ${cards?.[0]?.j ? 'big' : ''} ${state}`} inert={state === 'wait'} style={way ? { '--way': `${way * 100}%` } as React.CSSProperties : undefined}>
       {/* a strip of the turning page only needs its own column of cards */}
       {cards?.map((c, i) => column !== undefined && !c.j && i % Math.sqrt(per) !== column ? <i key={i} /> : <Pocket key={`${c.u ?? c.n}${c.v}${i}`} c={c} />)}
       {/* pockets without a card are still there */}
@@ -182,6 +184,7 @@ export default function App() {
   const [lang, setLang] = useState('All')
   const [grade, setGrade] = useState<Grade | typeof WORN>(WORN), [order, setOrder] = useState<Sort>(PLAIN), priced = market.ready && !hidden, sort = priced ? order : PLAIN
   const [at, setAt] = useState(0)
+  const likes = useLikes()
   const [turn, setTurn] = useState<{ from: number; d: number } | null>(null)
   const [shut, setShut] = useState(FIRST < 0) // the binder is closed, also when the site opens. Only a link to a card goes straight to its page
   // to open: the zip runs around first, then the cover folds back. To close: the other way around
@@ -191,7 +194,7 @@ export default function App() {
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = (f: () => void, ms: number) => { const t = setTimeout(f, calm ? 0 : ms); return () => clearTimeout(t) }
     if (shut) { zipLeft.current = 1; setFolded(true); return wait(() => setZipped(true), FOLD_MS + 60) }
     setZipped(false)
-    return wait(() => setFolded(false), zipped ? unzipMs(zipLeft.current) + 40 : 0)
+    return wait(() => setFolded(false), zipped && !slow() ? unzipMs(zipLeft.current) + 40 : 0)
   }, [shut]) // eslint-disable-line react-hooks/exhaustive-deps
   const [width, setWidth] = useState(1000)
   const [[wide, tall], setWin] = useState([innerWidth, innerHeight])
@@ -250,6 +253,9 @@ export default function App() {
   const over = Math.max(0, reaches(w, cols, scale, tall).height - room) // how much of the free space below the binder it takes
 
   const [tip, setTip] = useState('') // the tip about turning pages: on, or off while it fades
+  // slow phones: the new page just slides over the old one. from: the old one
+  const [slip, setSlip] = useState<{ from: number; d: number } | null>(null)
+  useEffect(() => { if (!slip) return; const t = setTimeout(() => setSlip(null), SLIP_MS + 40); return () => clearTimeout(t) }, [slip])
   const go = useCallback((d: number) => {
     if (shut) { if (d > 0) setShut(false); return }
     if (folded || aside) return // still unzipping, or the binder isn't there now
@@ -258,8 +264,10 @@ export default function App() {
     if (d < 0 && !canPrev) { setTurn(null); return setShut(true) } // before the first page: close the binder
     if (d > 0 && !canNext) return
     setAt(two ? (i + d) * 2 : i + d)
-    setTurn(matchMedia('(prefers-reduced-motion:reduce)').matches ? null : { from: i, d })
-  }, [i, two, canNext, canPrev, shut, folded, aside, tip])
+    const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, simple = scale < 1 && slow()
+    setTurn(calm || simple ? null : { from: i, d })
+    if (simple && !calm) setSlip({ from: i, d })
+  }, [i, two, canNext, canPrev, shut, folded, aside, tip, scale])
   const [filter, setFilter] = useState(false) // the menu is open
   const openSearch = useCallback(() => { setGraph(false); setFinding(o => !o) }, []), openFilter = useCallback(() => setFilter(true), [])
   // the card that's taken out of the binder, and its pocket
@@ -408,6 +416,7 @@ export default function App() {
 
   // while a page turns: the old and new pages lie flat, and one two-sided page moves over the rings
   const from = turn ? turn.from : i, low = Math.min(i, from), high = Math.max(i, from)
+  const simple = scale < 1 && slow(), slides = !simple ? '' : slip ? 'own slip' : 'own'
   const done = low ? Math.min(1, i / flips) : -1 // -1: no page lies on the left yet, also while the first one is still turning
   const which = lang === 'All' ? '' : lang + ' '
   const none = useMemo(() => grade !== WORN ? (
@@ -526,8 +535,10 @@ export default function App() {
                 cue={hint && <span className="cue"><Say>Unzip me!</Say><Hand /></span>}
                 onUnzip={(left, x, y) => { zipLeft.current = left; sparks(x, y); setShut(false) }}
                 width={width} tall={tall} w={w} spread={spread} done={done} turn={low === high ? null : turn}
-                left={!low ? two ? <Controls onSearch={openSearch} onFilter={openFilter} /> : null : two ? <Page key={`${swap} ${low}`} cards={pages[low * 2 - 1]} per={per} /> : <Rear cards={pages[low - 1]} per={per} />}
-                right={<Page key={`${swap} ${high}`} per={per} cards={pages[two ? high * 2 : high]} over={memo}>{pages.length ? undefined : none}</Page>}
+                left={!low ? two ? <Controls onSearch={openSearch} onFilter={openFilter} /> : null : two ? [slip && slip.from > 0 && slip.from !== low && <Page key={`${swap} ${slip.from}`} cards={pages[slip.from * 2 - 1]} per={per} state="own" />, <Page key={`${swap} ${low}`} cards={pages[low * 2 - 1]} per={per} way={slip?.d} state={slides} />] : <Rear cards={pages[low - 1]} per={per} />}
+                right={[slip && slip.from !== high && <Page key={`${swap} ${slip.from}`} per={per} cards={pages[two ? slip.from * 2 : slip.from]} state="own" />, <Page key={`${swap} ${high}`} per={per} cards={pages[two ? high * 2 : high]} over={memo} way={slip?.d} state={slides}>{pages.length ? undefined : none}</Page>,
+                  /* the next one is already drawn, just outside, so it can slide in right away */
+                  simple && !slip && !folded && !out && canNext && <Page key={`${swap} ${high + 1}`} per={per} cards={pages[two ? high * 2 + 2 : high + 1]} state="wait" />]}
                 front={turn ? k => <Page cards={pages[two ? low * 2 : low]} per={per} column={k} /> : undefined}
                 back={turn ? k => two ? <Page cards={pages[low * 2 + 1]} per={per} column={k} /> : <Rear cards={pages[low]} per={per} column={k} /> : undefined}
               /></Dots>
@@ -536,7 +547,7 @@ export default function App() {
         <Finder views={SEARCHED} touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || real(c).l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => real(c).s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} priced={priced} find={(q, own, lang, set, grade, sort) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => (own === 'dupes' ? c.b === 'Dupes' : own === 'other' ? c.b === 'Miscellaneous' : c.b !== 'Dupes' && (own === 'all' || (own === 'caught') === !!(c.h || c.p))) && (!lang || real(c).l === lang) && (!set || real(c).s === set) && (!grade || inState(c, grade)) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return sort === PLAIN ? hits.sort((a, b) => same(b) - same(a)) : byPrice(hits, sort) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
         {invited && <Connect onDone={check} />}
         {(graph || ghost) && points.length > 0 && <Worth veiled={hidden} onVeil={mine ? () => hide(!hidden) : undefined} out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
-        {out && <BigCard link={location.origin + location.pathname + link} rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} convert={market.convert} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
+        {out && <BigCard liked={likes.mine(IDS[out.i])} likes={likes.count(IDS[out.i])} onLike={on => likes.like(IDS[out.i], on)} link={location.origin + location.pathname + link} rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} convert={market.convert} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
         <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }}>
           {/* phones: the menu and the search below the binder, close to the thumb */}
           {phone && <div className={`tray ${folded ? '' : 'on'}`} style={{ top: -over, height: FOOT }} inert={folded}>{worth}{menu}{search}</div>}

@@ -3,6 +3,8 @@
 ## 2026-12-31
 
 ### Added
+- Swipe down on an open card to put it back in the binder.
+- Like a card with the heart under its price, next to the share button: it pops, and the animated Pikachu of Pokémon Crystal hops out. Everybody can like a card once, and the number of likes is next to the heart.
 - Click a card to take it out of the binder: flip it, zoom in, and see its holo and wear.
 - Price, condition, language, version and year for each card.
 - Add, edit and remove cards on connected devices, with a price and condition for each copy.
@@ -22,14 +24,17 @@
 - More holos look like their own kind: soft moving colors on Sword & Shield cards, raised lines like a fingerprint on the VMAX cards, thin stripes inside the art of the Pokémon GO holo, blocks behind Pikachu and on the border of the McDonald's cards, bubbles and star dots on the Holiday Calendar 2023 Pikachu and a mirror on the Paldea Evolved reverse. They run smoother too.
 - Prices for the two 30th Celebration Classic Collection cards.
 - The search knows the nicknames of cards, like Burgerchu, Treekachu, Chonkachu and Van Gogh. "Cosplay" shows every Pikachu that is dressed up. Tag team, delta, tera, city, alt art, full art and secret rare work too.
-- Every card has its own link, like #burgerchu. Open a card and press the link button to share it: it opens the binder right at that card.
+- Every card has its own link, like #burgerchu. Open a card and press the share button: it opens the binder right at that card.
 - Search by artist, like Arita or Himeno, and by kind of holo: holo, rev holo, non-holo, cosmos or galaxy, cracked ice, mirror, Master Ball and more.
 - Sort by price, highest or lowest first, or by performers: the cards that went up the most since last week. And show only one condition: in the menu of the binder and in the search.
 - An arrow and the change since last week next to the price of an opened card.
 - The holo of more cards: sparkle dust all over the 30th Celebration Classic Collection, the most in the art and on the border, a moving sheen with stars in three shapes on the Prismatic Evolutions Pikachu ex 028/131, pillars of light on other new ex and art cards, a flat mirror or bubbles on the newer reverse holos.
 
 ### Changed
+- The buttons around the binder and the options in the menus have no boxes or outlines anymore. A light box only shows on hover and on what's chosen.
+- The "..." button next to the card name is gone. Click the name, price or condition to edit a card.
 - Runs lighter on slow phones: the binder isn't drawn again on every frame anymore while you wait, look at a card or turn a page, and small phones load a lighter picture where the card is shown small. A phone that can't keep up draws the binder less sharp, only while it moves.
+- Phones that can't keep up with the 3D binder get a simpler version by themselves: the next page slides over, the binder opens behind a flash of light without sparks, and closes with a quick fade. All other phones and computers stay the same.
 - Search opens in place of the binder instead of a pop-up, and a card you choose opens zoomed in.
 - The logo and card menu are on the left, the other buttons on the right.
 - Opening the binder looks more like real life: bright yellow light that slowly fades like in a camera, an even glow out of the zipper, thin lightning, hot sparks that cool down and fall, and dust floating in the light.
@@ -58,6 +63,7 @@
 - Long search results load more cards when you scroll down.
 
 ### Fixed
+- The set and number of an opened card broke in the middle. It stays next to the name now, or goes to the next line in one piece.
 - Another currency in the price form only changed the sign, not the number: 500 PHP became 500 USD. Now it's converted with the rates of today.
 - Some pictures stayed empty for a long time.
 - A yellow strip next to the spine while the binder closes.

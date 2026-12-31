@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { energy } from './energy'
+import { slow, tooSlow } from './slow'
 import { createPortal } from 'react-dom'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -13,7 +14,7 @@ import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRe
 const GUTTER = 11, EDGE = 17, COVER = 14, TILT = -0.1, PAD = 70, GAP = 6, FOV = 20, INNER = 2
 // SPINE: where the covers meet the spine; CORNER: roundness of the outer corners; SHUT: how high the front cover lies when closed
 // BEND: how far the page folds at each pocket seam; LAND: the part of the turn where the page hits the other side
-export const TURN_MS = 950
+export const TURN_MS = 950, SLIP_MS = 260 // SLIP: the simple one for slow phones, see .page+.page in binder.css
 const BEND = 0.31, LAND = 0.84
 const SPINE = 32, CORNER = 30, SHUT = 60, TAPE = 2
 // a soft wall stands around each cover, half as high as the closed binder is thick; the zipper runs where the two walls meet.
@@ -395,7 +396,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       // electricity out of the open part, and the binder shakes as long as the slider moves
       const at = place(e), from = TOP * 0.45, n = Math.max(2, Math.round((at - from) * 42)), moved = Math.abs(at - wasAt), line = track
       wasAt = at
-      electric?.leak(Array.from({ length: n }, (_, i) => {
+      if (!slow()) electric?.leak(Array.from({ length: n }, (_, i) => {
         const k = from + (at - from) * (i / (n - 1)), p = line.getPointAt(k), t = line.getTangentAt(k)
         return { p: new THREE.Vector3(boardW / 2 + p.x * shell.scale.x, p.y * shell.scale.y, WALL), n: new THREE.Vector3(-t.y, t.x, 0) }
       }), moved)
@@ -439,7 +440,11 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const heap = (v: number) => {
       stacks.forEach((s, k) => { s.h = Math.max(0.1, 7 + 24 * (k ? 1 - Math.max(0, v) : v)); s.m.visible = s.h > 1; s.m.scale.z = s.h; s.m.position.z = s.h / 2; s.top.position.z = s.h })
     }
-    const set = (v: number) => { pileTo = v < 0 ? NOTHING : v; wake() }
+    const set = (v: number) => {
+      pileTo = v < 0 ? NOTHING : v
+      if (!lite || !slow()) return wake()
+      setTimeout(() => { pile = pileTo; heap(pile); moved = true; wake() }, SLIP_MS + 60) // after the page has moved over
+    }
     // every page has its own dark layer on top: changing only that one leaves the cards alone, so it's quick
     const shades = els.map(e => { let d = e.querySelector<HTMLElement>(':scope>.shade'); if (!d) { d = document.createElement('div'); d.className = 'shade'; e.append(d) } return d })
     const shade = (n: number, v: number) => { shades[n].style.opacity = v.toFixed(3) }
@@ -453,12 +458,20 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const detail = (k: number) => { if (gl && k !== sharp) { sharp = k; gl.setViewport(0, 0, innerWidth * LESS[k], viewH * LESS[k]); electric?.detail(LESS[k]); lay() } }
     // with less dots only the lower left part of the drawing is used, and that's stretched. A new size for the whole drawing would freeze it for a moment
     function lay() { for (const e of [css.domElement, gl?.domElement, ...shines, sky]) if (e) { const k = e === sky || e === gl?.domElement ? LESS[sharp] : 1; e.style.transformOrigin = '0 100%'; e.style.transform = `translate(${shift[0]}px,${shift[1]}px)${k < 1 ? ` scale(${1 / k})` : ''}` } }
-    const keepUp = (t: number, busy: boolean) => {
-      if (!busy) { was = 0; late = []; return detail(0) }
-      if (was) late.push(t - was)
-      was = t
+    const keepUp = (busy: boolean) => {
+      if (!busy) { late = []; return detail(0) }
+      if (lite && slow()) { level = 2; return detail(2) }
+      if (gap) late.push(gap)
       if (late.length > 2) { const mid = late.sort((a, b) => a - b)[1]; late = []; if (lite && mid > 24) level = Math.min(2, Math.max(level + 1, mid > 48 ? 2 : 1)) }
       detail(level)
+    }
+    // under 25 pictures a second, 8 times in one movement: this phone needs the simpler one from now on
+    let gap = 0, slowly = 0
+    const clock = (t: number, busy: boolean) => {
+      gap = busy && was ? t - was : 0
+      was = busy ? t : 0
+      if (!busy) slowly = 0
+      else if (lite && gap > 40 && gap < 1000 && ++slowly > 7) tooSlow()
     }
     const tick = (t: number) => {
       frame = 0
@@ -512,9 +525,10 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       binder.rotation.set(TILT + Math.abs(jolt) * 0.5 + SHOW.x * turned, jolt + SHOW.y * turned + (Math.random() - 0.5) * 0.02 * shake, (Math.random() - 0.5) * 0.014 * shake)
       if (shake) { shake = shake < 0.04 ? 0 : shake * 0.86; busy = true }
       const only = lite && !!spin && !jolt && !shake && fold === foldTo && zip === zipTo && drawn
-      if (!only) keepUp(t, busy)
-      // too slow: the shadows only follow every second picture
-      if (level && busy && moved && (odd = !odd)) { moved = false; draw(); moved = true } else draw(only)
+      clock(t, busy)
+      if (!only) keepUp(busy)
+      // too slow: the shadows only follow every second picture, or at the end
+      if (level && busy && moved && (slow() || (odd = !odd))) { moved = false; draw(); moved = true } else draw(only)
       drawn = !busy || only
       if (busy) wake()
       electric?.sync()
@@ -573,12 +587,28 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     grip.addEventListener('pointercancel', letGo)
     grip.addEventListener('click', tap)
 
+    // slow phones: it opens behind a flash over the whole screen, and closes while it's faded out. So nothing heavy ever moves
+    const quick = () => lite && slow() && !calm
+    let jumps = 0, veil: Animation | undefined
+    const jump = (shut: boolean) => {
+      clearTimeout(jumps); veil?.cancel(); lit = false
+      if (fold === +shut) return wake()
+      if (shut) veil = host.animate([{ opacity: 1 }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], 400)
+      else {
+        const flash = document.createElement('div')
+        flash.className = 'flash'
+        flash.onanimationend = () => flash.remove()
+        document.body.append(flash)
+      }
+      jumps = window.setTimeout(() => { fold = foldTo = zip = zipTo = +shut; shake = 0; pull(); pose(); moved = true; wake() }, 170)
+    }
+
     api.current = {
       size,
       set,
       turn: d => { spin = d; start = 0; leaf.visible = true; leaf.rotation.y = d > 0 ? 0 : -Math.PI; for (const s of strips.slice(1)) s.g.rotation.y = 0; wake() },
-      fold: (v, now) => { foldTo = v ? 1 : 0; last = 0; if (calm || now) { fold = foldTo; pose() } wake() },
-      zip: (v, now) => { if (!v && fold === 1) { lit = true; if (zip === 1) wasAt = TOP } zipTo = v ? 1 : 0; host.classList.toggle('sealed', fold === 1 && v); zipLast = 0; if (calm || now) { zip = zipTo; pull() } wake() },
+      fold: (v, now) => { if (quick() && !now) return jump(v); foldTo = v ? 1 : 0; last = 0; if (calm || now) { fold = foldTo; pose() } wake() },
+      zip: (v, now) => { if (quick() && !now && !v) return; if (!v && fold === 1) { lit = true; if (zip === 1) wasAt = TOP } zipTo = v ? 1 : 0; host.classList.toggle('sealed', fold === 1 && v); zipLast = 0; if (calm || now) { zip = zipTo; pull() } wake() },
       stop: () => { spin = 0; jolt = 0; leaf.visible = false; shade(0, 0); shade(1, 0); wake() },
     }
     heap(NOTHING)
@@ -594,11 +624,17 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       gl.setScissorTest(false)
       was.forEach(([o, v, c]) => { o.visible = v; o.frustumCulled = c })
       electric?.warm()
+      // how long does it take to draw the binder once? Reading one dot back waits until it's really done
+      if (lite && !slow()) {
+        const dot = new Uint8Array(4), c = gl.getContext(), once = () => { const t = performance.now(); gl!.render(scene, camera); c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, dot); return performance.now() - t }
+        once()
+        if (Math.min(once(), once()) > 34) tooSlow()
+      }
       moved = true
       wake()
     }, 500)
     return () => {
-      clearTimeout(early)
+      clearTimeout(early); clearTimeout(jumps)
       clearTimeout(firstBeam); clearInterval(beams)
       cancelAnimationFrame(frame)
       clearTimeout(later)

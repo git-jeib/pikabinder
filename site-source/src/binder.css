@@ -104,6 +104,12 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .page{position:relative;width:100%;height:100%;padding:6px;border-radius:0 8px 8px 0;background:repeating-linear-gradient(45deg,#ffffff05 0 1px,transparent 1px 3px),#141416;display:grid;grid-template-columns:repeat(var(--n),var(--w));grid-template-rows:repeat(var(--n),calc(var(--w)*88/63 + var(--c)));gap:var(--g);justify-content:center;align-content:center}
 .left .page,.back .page{border-radius:8px 0 0 8px}
 .page::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(112deg,#0000 22%,#ffffff12 30%,#ffffff05 38%,#0000 46%,#0000 70%,#ffffff0d 78%,#0000 86%)}
+/* slow phones: the new page slides over the old one. It takes SLIP_MS in Binder3D.tsx */
+.sheet:has(>.page+.page){overflow:clip}
+.page.own,.page.wait{position:absolute;inset:0;will-change:transform}
+.page.wait{transform:translateX(100%)}
+.page.slip{z-index:6}.page+.page.slip{animation:slip .26s cubic-bezier(.2,.7,.2,1) both}
+@keyframes slip{from{transform:translateX(var(--way,100%))}}
 .pocket{width:var(--w);margin:0}
 .sleeve{position:relative;aspect-ratio:63/88;padding:3px;border-radius:3px;background:linear-gradient(135deg,#ffe15c,var(--yel) 45%,var(--yel2));box-shadow:0 2px 6px #000a,inset 0 0 0 1px #0000001f}
 /* one clear plastic sheet: straight pockets, neighbours share one thin melted seam */
@@ -185,11 +191,14 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .edits .facts{width:min(420px,38vw)}
 .gone .facts{animation:none;opacity:0;transition:opacity .16s}
 @keyframes facts{from{opacity:0;transform:translateY(10px)}}
-.facts h2{font-size:18px;font-weight:600;line-height:1.2;display:inline}.name{margin-bottom:10px;line-height:1.35;text-wrap:pretty}.set{color:#b9bfd4}
+/* the name with the set and its number behind it. No room for all that: then those go to the next line together */
+.facts h2{font-size:18px;font-weight:600;line-height:1.2;text-wrap:balance}.name{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 9px;width:max-content;max-width:min(480px,38vw);margin-bottom:4px;line-height:1.35}.name .set{color:#b9bfd4;text-wrap:balance}
+/* like and share, on their own line under the price */
+.acts{display:flex;align-items:center;gap:22px;margin-top:32px}.acts .change{margin:0}
 .facts>p+p{margin-top:8px}.kind{display:flex;flex-wrap:wrap;gap:2px 16px}
 .kind{align-items:center}.ball{display:grid;margin-right:-6px;color:#8f96b2}.ball svg{width:16px;height:16px;stroke-width:1.8}.ball.not{color:#565d78}
 .facts>p{color:#8f96b2;font-size:13.5px;text-wrap:balance}
-.worth{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:20px}.worth>div{display:flex;gap:8px}.worth{gap:6px 16px}.worth>div{align-items:baseline}.worth.priced{max-height:112px;overflow-y:auto;flex-wrap:nowrap;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;touch-action:pan-y;flex-direction:column;align-items:flex-start;height:auto;padding:0}.can{cursor:pointer}
+.worth{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:32px}.worth>div{display:flex;gap:8px}.worth{gap:6px 16px}.worth>div{align-items:baseline}.worth.priced{max-height:112px;overflow-y:auto;flex-wrap:nowrap;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;touch-action:pan-y;flex-direction:column;align-items:flex-start;height:auto;padding:0}.can{cursor:pointer}
 .worth button:not(.yes){position:relative;cursor:pointer;color:#dfe3f2}.worth button:not(.yes)::before{content:"";position:absolute;inset:-10px -4px}.worth .cost,.worth button.cost{font-size:18px;line-height:1.2;font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
 .worth em{font-style:normal;white-space:nowrap;font-variant-numeric:tabular-nums}.worth>div{flex-wrap:wrap}.worth i{font-style:normal;font-weight:400;color:#dfe3f2}
 /* only on my own devices: adding, condition and price */
@@ -197,7 +206,19 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .worth .yes{border-radius:10px;display:inline-flex;align-items:center;gap:7px}.yes svg{width:16px;height:16px;stroke-width:1.8}
 /* seldom needed, so it stays small; it can be hit more easily than it looks */
 .change{position:relative;margin-left:16px;vertical-align:-3px;color:#8f96b2;cursor:pointer}.change::before{content:"";position:absolute;inset:-14px}.change svg{width:18px;height:18px;stroke-width:1.8}
-.change:hover{color:#fff}.edit button:hover{background:#ffffff14}
+.change:hover{color:#fff}
+/* a like: the heart shrinks, jumps up and fills, and Pikachu hops out of it, does his thing and drops back */
+.like{display:flex;align-items:center;gap:5px;height:18px;margin-top:2px}.like b{font-size:13px;font-weight:500;color:#8f96b2}
+/* the same red as the arrow of a price that went down */
+.like.on{color:#ff8f8f}.like.on svg{fill:currentColor}.like .pops{animation:pops .5s cubic-bezier(.3,.7,.4,1)}
+@keyframes pops{0%{transform:scale(1)}20%{transform:scale(.55)}50%{transform:scale(1.35) rotate(-8deg)}72%{transform:scale(.9)}100%{transform:none}}
+.hop{position:absolute;z-index:3;left:9px;bottom:calc(100% - 4px);width:56px;height:56px;margin-left:-28px;pointer-events:none;transform-origin:50% 100%;animation:hop 3.7s linear both}
+.hop img{width:100%;height:100%;image-rendering:pixelated}
+@keyframes hop{0%,2%{opacity:0;transform:translateY(30px) scale(.2)}4%{opacity:1}9%{transform:translateY(-12px) scale(.94,1.08)}13%{transform:translateY(0) scale(1.08,.9)}16%,92%{opacity:1;transform:none}94%{transform:translateY(-6px)}100%{opacity:0;transform:translateY(30px) scale(.2)}}
+/* small square sparks, like in the old games */
+.hop i{position:absolute;left:50%;bottom:-10px;width:4px;height:4px;margin:-2px;background:#ffd21f;opacity:0;animation:bit .5s .1s steps(6) both}
+@keyframes bit{0%{opacity:1;transform:rotate(var(--a)) translateY(-8px)}99%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(-26px)}}
+@media (prefers-reduced-motion:reduce){.hop{display:none}.like .pops{animation:none}}.edit button:hover{background:#ffffff14}
 .edit .yes,.edit .yes:hover,.yes,.yes:hover{background:#ffd21f;color:#171200;font-weight:600;box-shadow:none}
 .edit button:disabled,.yes:disabled{opacity:.55;cursor:default}
 .change:focus-visible,.edit :focus-visible,.yes:focus-visible,.plusone:focus-visible{outline:2px solid #8fe3ff;outline-offset:2px}
@@ -226,18 +247,18 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .edit .drop{display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:10px;color:#a3a9c0;box-shadow:none;opacity:0;pointer-events:none;transition:opacity .15s ease-in}.copy em svg{width:18px;height:18px;stroke-width:1.7}.drop svg{width:15px;height:15px;stroke-width:1.8}
 @media (hover:hover){.copy:hover .drop{opacity:.45;pointer-events:auto}.copy .drop:hover{opacity:.8}}.edit .drop:focus-visible{opacity:1;pointer-events:auto}
 .edit .more{flex:none;display:flex;align-items:center;gap:6px;color:#dfe3f2}.more svg{width:18px;height:18px;stroke-width:1.6}
-.do{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}.do button,.edit .do button{height:44px;padding:0 8px;white-space:nowrap;font-size:15px;border-radius:10px;transition:background .2s,color .2s,opacity .2s,visibility .2s}.edit .do .more{padding:0 14px 0 11px;font-size:14px;font-weight:400;color:#a9afc8}.edit .do .more:not(:disabled):hover{color:#dfe3f2}.edit .do .yes{flex:1}.edit .do .same{opacity:0;visibility:hidden}
+.like.on:hover{color:#ff8f8f}.do{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}.do button,.edit .do button{height:44px;padding:0 8px;white-space:nowrap;font-size:15px;border-radius:10px;transition:background .2s,color .2s,opacity .2s,visibility .2s}.edit .do .more{padding:0 14px 0 11px;font-size:14px;font-weight:400;color:#a9afc8}.edit .do .more:not(:disabled):hover{color:#dfe3f2}.edit .do .yes{flex:1}.edit .do .same{opacity:0;visibility:hidden}
 .edit .yes:not(:disabled):hover,.worth .yes:hover{background:#ffe27a}.edit .out,.edit .out:disabled{background:#ff8f8f;color:#2a0505}.edit .out:not(:disabled):hover{background:#ffb0b0}
 .connect{position:fixed;z-index:61;left:50%;top:50%;translate:-50% -50%;width:min(360px,100vw - 32px);padding:24px;border-radius:18px;background:#141a30;color:#fff;text-align:center;box-shadow:0 20px 60px #000b,inset 0 0 0 1px #ffffff1f;outline:0}
 .connect h2{font-size:19px;font-weight:600}.connect p{margin:8px 0 18px;font-size:14.5px;line-height:1.5;color:#b4bad0}.connect .yes{width:100%;height:44px}
 /* phones and upright tablets: the card on top, the details under it */
 @media (max-width:699px),(max-width:1023px) and (orientation:portrait){
-.taken{--room:140px;--under:calc(var(--room) + 110px);flex-direction:column;gap:24px;padding:56px 24px 24px}
+.taken{--room:212px;--under:calc(var(--room) + 110px);flex-direction:column;gap:24px;padding:56px 24px 24px}
 .bigcard,.edits .bigcard{width:min(76vw,(100dvh - var(--under))*63/88,430px)}
 .edit{margin-top:22px;max-width:400px}.do button,.edit .do button{height:50px;font-size:16px}
-.facts,.edits .facts{flex:none;height:var(--room);width:max(min(76vw,(100dvh - var(--under))*63/88,430px),min(100%,280px))}.facts h2,.worth .cost,.worth button.cost{font-size:17px}.name{margin-bottom:8px}.facts>p+p{margin-top:5px}
-.worth{margin-top:16px}.worth.priced{gap:4px}
-.taken:has(.priced){--room:210px}.taken.edits{--room:286px}
+.facts,.edits .facts{flex:none;height:var(--room);width:max(min(76vw,(100dvh - var(--under))*63/88,430px),min(100%,280px))}.facts h2,.worth .cost,.worth button.cost{font-size:17px}.name{max-width:100%;margin-bottom:4px}.facts>p+p{margin-top:5px}
+.worth{margin-top:32px}.worth.priced{gap:4px}
+.taken:has(.priced){--room:282px}.taken.edits{--room:286px}
 }
 @media (prefers-reduced-motion:reduce){.dark,.facts,.hold,.worth,.copy.fresh{animation:none}.dark.gone{transition:none}}
 /* how it works: only text, engraved into the inside of the cover: soft grey in the cut, a dark upper edge and a bit of light on the lower one */
@@ -347,6 +368,9 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .say::before{content:attr(data-text);position:absolute;inset:0;z-index:-1;color:#150d3d;-webkit-text-stroke:.2em #150d3d;stroke-linejoin:round;paint-order:stroke}
 .cue .say{font-size:22px}
 .sky{display:none;max-width:none}
+/* slow phones: the light when it opens, full after 160 ms */
+.flash{position:fixed;inset:0;z-index:40;pointer-events:none;background:radial-gradient(#fffdf5,#ffe699);will-change:opacity;animation:flash .85s linear both}
+@keyframes flash{0%{opacity:0}19%,34%{opacity:1}55%{opacity:.45}100%{opacity:0}}
 .cue .hand{position:absolute;left:calc(100% + 14px);top:2px;width:30px;height:30px;color:#fff;filter:drop-shadow(0 1px 3px #0009);animation:tug 1.8s ease-in-out infinite}
 @keyframes tug{0%{transform:translateY(-6px);opacity:0}20%{transform:translateY(-6px);opacity:1}70%{transform:translateY(64px);opacity:1}90%,100%{transform:translateY(64px);opacity:0}}
 /* first time open: this tells how to turn the pages, in logo style on top of the darkened cards. It all fades out together */
@@ -368,7 +392,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .blind{position:fixed;inset:0;z-index:60;display:none;background:radial-gradient(circle at 50% 52%,#fffefa 0,#fff9e3 38%,#ffeba6 72%,#ffd65c 100%);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.shine path,.cue,.cue .hand,.dim,.dim .hand,.pop{animation:none}}
 /* small phones: the third card scrolls, so Save stays on the screen */
-@media (max-width:767px) and (max-height:620px){.copies{max-height:112px}.taken.edits{--room:266px}}
+@media (max-width:767px) and (max-height:620px){.copies{max-height:112px}.taken.edits{--room:282px}}
 /* nothing floats in front of the numbers */
 .astro,.stars{transition:opacity .4s}.aside .astro{opacity:.18}.aside .stars{opacity:.45}
 @media (min-width:700px) and (max-height:430px){.sum{inset:62px 0 6px}.sum .big b{font-size:24px}.plot{margin-top:4px}.ranges{margin-top:4px}.ranges .slide button{height:30px}}
@@ -441,3 +465,10 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .panel .drill{margin-top:18px;height:38px;padding:0 12px;border-radius:9px;font-size:14px;color:#a9afc8}.panel .drill span{margin-left:2px;font-size:14px;color:#8f96b2}.panel .drill>svg{margin:0 0 0 -4px}.panel .drill[data-highlighted],.panel .drill[aria-expanded=true]{color:#fff}.panel .drill~.drill{margin-top:4px}.panel .drill:last-child{margin-bottom:-6px}.panel .unfold{padding-top:6px}
 @media (pointer:coarse){.panel .tiles .item{height:40px}}
 .facts.opens :is(.name,.kind,.worth){cursor:pointer}
+
+/* quiet buttons and menus: no box and no outline, only the text or the icon. A light box shows on hover, and on what's open or chosen */
+.chip,.many,.tray .chip,.tray .many,.many:disabled{background:none;box-shadow:none}
+.chip:hover,.many:hover:not(:disabled){background:#ffffff14}
+.chip[data-state=open],.chip[aria-pressed=true],.many[aria-pressed=true]{background:#ffffff1f}
+.tools{gap:4px;margin-right:-10px}
+.menu,.menu.panel{box-shadow:0 12px 34px #0009}.panel .tiles .item{box-shadow:none}

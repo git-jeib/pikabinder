@@ -19,7 +19,7 @@ function Back({ id, grade }: { id: string; grade?: Grade | null }) {
 
 const CARD = 63 / 88, MOST = 4
 // a card with real thickness: it leans to the pointer or finger, light slides over it and foil cards get their colors. Left alone it sways a little
-export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, over, away, like, onZoom, onError }: { onZoom: (in_: boolean) => void; src: string; alt: string; foil?: string; real?: string[]; id?: string; rear?: string; grade?: Grade | null; over: boolean; away: boolean; like: HTMLElement | null; onError: () => void }) {
+export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, over, away, like, onZoom, onSwipe, onError }: { onSwipe: () => void; onZoom: (in_: boolean) => void; src: string; alt: string; foil?: string; real?: string[]; id?: string; rear?: string; grade?: Grade | null; over: boolean; away: boolean; like: HTMLElement | null; onError: () => void }) {
   // the small picture that's already in the binder stands in until the sharp one is ready
   const quick = lighter(link, 0), [sharp, setSharp] = useState(quick === link)
   const src = useCut(link), rear = useCut(behind)
@@ -84,8 +84,12 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
       if (now !== wrote) { wrote = now; el.style.setProperty('--lean', (1 / at.k).toFixed(3)); el.style.translate = `${at.x.toFixed(2)}px ${at.y.toFixed(2)}px`; el.style.scale = at.k.toFixed(4) }
     }
     frame = requestAnimationFrame(tick)
-    const down = (e: PointerEvent) => { if (!fingers.size) moved = 0; if ((e.target as HTMLElement).closest('.edit,.priced,button')) return; fingers.set(e.pointerId, e) }
+    const down = (e: PointerEvent) => { if (!fingers.size) moved = 0; if ((e.target as HTMLElement).closest('.edit,.priced,button')) return; fingers.set(e.pointerId, e)
+      if (fingers.size > 1) drop(); else if (e.pointerType !== 'mouse' && zoom.k === 1 && !leaves.current && !room.classList.contains('edits')) pull = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, speed: 0, at: e.timeStamp } }
     let moved = 0
+    // a swipe down with one finger puts the card back: it comes along with the finger. Not when it's bigger, then the finger moves it around
+    let pull: { id: number; x: number; y: number; on: boolean; speed: number; at: number } | null = null
+    const drop = () => { if (pull?.on && zoom.k === 1) zoom.x = zoom.y = 0; pull = null }
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && !e.buttons) fingers.delete(e.pointerId) // let go outside the window
       const was = fingers.get(e.pointerId)
@@ -102,13 +106,30 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
           return
         }
         if (zoom.k > 1) set(zoom.k, zoom.x + dx, zoom.y + dy)
+        else if (pull?.id === e.pointerId) {
+          const px = e.clientX - pull.x, py = e.clientY - pull.y
+          if (!pull.on && Math.hypot(px, py) > 10) { if (py > Math.abs(px) * 1.2) pull.on = true; else pull = null } // sideways or up only tilts it
+          if (pull?.on) {
+            pull.speed = dy / Math.max(1, e.timeStamp - pull.at); aim = null
+            zoom.x = px * 0.4; zoom.y = Math.max(0, py)
+          }
+          if (pull) pull.at = e.timeStamp
+          if (pull?.on) return
+        }
       }
       if (!hold.contains(e.target as Node)) { aim = null; return }
       const r = (zoom.k > 1 ? room : hold).getBoundingClientRect(), c = (v: number) => Math.max(-1, Math.min(1, v))
       aim = [c(((e.clientX - r.left) / r.width) * 2 - 1), c(((e.clientY - r.top) / r.height) * 2 - 1)]
     }
     const rest = () => { aim = null }
-    const up = (e: PointerEvent) => { fingers.delete(e.pointerId); if (e.pointerType !== 'mouse') rest() }
+    const up = (e: PointerEvent) => {
+      if (pull?.id === e.pointerId) {
+        const far = e.clientY - pull.y, gone = pull.on && e.type === 'pointerup' && (far > 110 || (far > 40 && pull.speed > 0.5 && e.timeStamp - pull.at < 80))
+        drop()
+        if (gone) onSwipe()
+      }
+      fingers.delete(e.pointerId); if (e.pointerType !== 'mouse') rest()
+    }
     // after dragging or pinching the finger comes up: that's not a click
     // zoomed in, two taps make it small again. So one tap waits a moment before it flips the card
     let tap = 0
