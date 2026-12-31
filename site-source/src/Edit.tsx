@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DropdownMenu as Menu } from 'radix-ui'
 import { Check, ChevronDown, Plus, Trash2, X } from 'lucide-react'
-import { part, GRADES, MONEY, type Grade, type Item, type Money, type Saved } from './saved'
+import { cut, part, GRADES, MONEY, type Grade, type Item, type Money, type Saved } from './saved'
 
 const LAST = 'pika-money' // the currency I typed last
 const last = () => { try { return MONEY.find(m => m === localStorage.getItem(LAST)) ?? 'PHP' } catch { return 'PHP' as Money } }
@@ -114,9 +114,9 @@ export function Edit({ at, now, own: has, market, hidden, onSave, onClose }: { h
             {rows.length > 1 && <span>#{i + 1}</span>}
             <div className="price">
               {i ? <b>{money}</b> : <Pick label="Currency" value={money} all={MONEY} busy={busy} onPick={setMoney} />}
-              <input aria-label={`Price of #${i + 1}`} inputMode="decimal" autoComplete="off" placeholder={r.old !== undefined ? '•••' : 'Price'} value={r.old !== undefined && r.typed === r.old ? '' : r.typed ?? (n => n == null ? '' : shown(n))(market?.(r.grade, money))} onBeforeInput={e => { const d = (e.nativeEvent as InputEvent).data; if (d && !/[\d.,]/.test(d)) e.preventDefault() }} onChange={e => change(r.id, { typed: digits(e.target.value) || (r.old !== undefined ? r.old : '') })} />
+              <input aria-label={`Price of #${i + 1}`} inputMode="decimal" autoComplete="off" placeholder={r.old !== undefined ? '•••' : 'Price'} value={r.old !== undefined && r.typed === r.old ? '' : r.typed ?? (n => n == null ? '' : shown(n))(market?.('NM', money))} onBeforeInput={e => { const d = (e.nativeEvent as InputEvent).data; if (d && !/[\d.,]/.test(d)) e.preventDefault() }} onChange={e => change(r.id, { typed: digits(e.target.value) || (r.old !== undefined ? r.old : '') })} />
+              <div className="grade">{r.typed === null && cut(r.grade) > 0 && market?.('NM', money) != null && <i>−{cut(r.grade)}%</i>}<Pick label={`Condition of #${i + 1}`} value={r.grade} all={ALL} tips={GRADES} busy={busy} onPick={grade => change(r.id, { grade, typed: as(r, grade) })} /></div>
             </div>
-            <div className="grade"><Pick label={`Condition of #${i + 1}`} value={r.grade} all={ALL} tips={GRADES} busy={busy} onPick={grade => change(r.id, { grade, typed: as(r, grade) })} /></div>
           </Copy>
         ))}
       </div>}

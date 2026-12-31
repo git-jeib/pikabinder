@@ -4,17 +4,17 @@ import { Dialog } from 'radix-ui'
 import { Ellipsis, Plus, X } from 'lucide-react'
 import { Edit, type At } from './Edit'
 import { Solid } from './Solid'
-import { GRADES, type Grade, type Item, type Money, type Saved } from './saved'
+import { cut, GRADES, type Grade, type Item, type Money, type Saved } from './saved'
 import { Pokeball } from './Pokeball'
 
 // r release date, a artist, f holo type; the other letters are explained in App.tsx
-export type Shown = { l: string; n: string; s: string; c: string; v: string; u?: string; h?: number; p?: string; x?: number; r?: string; a?: string; f?: string; i?: string[] }
+export type Shown = { l: string; n: string; s: string; c: string; v: string; u?: string; w?: string; g?: string[]; h?: number; p?: string; x?: number; r?: string; a?: string; f?: string; i?: string[] }
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches
 
 // the card slides up out of its sleeve, still inside the 3D binder, and from there flies to the middle of the screen
 function Flight({ card, id, grade, from, back, onZoom, onGone }: { onZoom: (z: boolean) => void; card: Shown; id?: string; grade?: Grade | null; from: HTMLElement; back: boolean; onGone: () => void }) {
   const big = useRef<HTMLDivElement>(null), [broken, setBroken] = useState(false), [over, setOver] = useState(false)
-  const flip = id && card.u && !broken ? () => setOver(o => !o) : undefined
+  const flip = (id || card.w) && card.u && !broken ? () => setOver(o => !o) : undefined
   const pic = useRef(from.querySelector<HTMLElement>('.sleeve > img, .sleeve > .nopic, .thumb')), flat = !!pic.current?.matches('.thumb') // from the search: no sleeve to come out of
   const slid = [{ transform: 'none' }, { transform: 'translateY(-102%)', opacity: 1, filter: 'none' }]
   // how the big card has to be moved and scaled to lie exactly on the small one
@@ -79,7 +79,7 @@ function Flight({ card, id, grade, from, back, onZoom, onGone }: { onZoom: (z: b
 
   return (
     <div className={`bigcard ${flip ? 'flips' : ''}`} ref={big} {...(flip && { role: 'button', tabIndex: 0, 'aria-label': 'Flip the card', onClick: (e: React.MouseEvent) => { if (back) return; e.stopPropagation(); flip() }, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip() } } })}>
-      {card.u && !broken ? <Solid src={card.u} alt={`${card.n}, ${card.s} ${card.c}`} foil={card.f} id={id} grade={grade} over={over && !back} away={back} onZoom={onZoom} like={flat ? pic.current!.querySelector<HTMLElement>('img') : pic.current} onError={() => setBroken(true)} /> : <div className="nopic"><b>{card.n}</b><span>{card.s}</span><span>{card.c || card.v}</span></div>}
+      {card.u && !broken ? <Solid src={card.u} alt={`${card.n}, ${card.s} ${card.c}`} foil={card.f} real={card.g} id={id} rear={card.w} grade={grade} over={over && !back} away={back} onZoom={onZoom} like={flat ? pic.current!.querySelector<HTMLElement>('img') : pic.current} onError={() => setBroken(true)} /> : <div className="nopic"><b>{card.n}</b><span>{card.s}</span><span>{card.c || card.v}</span></div>}
     </div>
   )
 }
@@ -89,20 +89,30 @@ function Flight({ card, id, grade, from, back, onZoom, onGone }: { onZoom: (z: b
 export function BigCard({ card, id, from, now, show, market, onSave, onGone, hidden }: { hidden?: boolean; show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
   const [back, setBack] = useState(false), [edit, setEdit] = useState(false), [zoomed, setZoomed] = useState(false)
   const leave = useCallback(() => setBack(true), []), away = () => edit ? shut() : leave() // first only the form closes
+  // the form needs room: the card and its details glide to their new place and size
+  const box = useRef<HTMLDivElement>(null), was = useRef<[Element, DOMRect][]>([])
+  const change = (on: boolean) => { was.current = [...box.current!.querySelectorAll('.bigcard, .facts')].map(el => [el, el.getBoundingClientRect()]); setEdit(on) }
+  useLayoutEffect(() => {
+    if (!calm()) for (const [el, a] of was.current) {
+      const b = el.getBoundingClientRect(), k = el.matches('.bigcard') ? a.width / b.width : 1
+      el.animate([{ transformOrigin: '0 0', transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${k})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.75,.2,1)' })
+    }
+    was.current = []
+  }, [edit])
   // the form fades away, then the details fade in
   const hold = useRef<HTMLDivElement>(null), going = useRef(false)
   const shut = () => {
     const el = hold.current
-    if (!el || calm()) return setEdit(false)
+    if (!el || calm()) return change(false)
     if (going.current) return
     going.current = true
-    const end = () => { going.current = false; setEdit(false) }
+    const end = () => { going.current = false; change(false) }
     el.style.pointerEvents = 'none'
     el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' }).finished.then(end, end)
   }
   const own = card.h || card.p, price = !own && id ? show(['NM', null]) : null, mark = now?.caught ? now : undefined, copies: Item[] = own && id ? mark?.items?.length ? mark.items : [['NM', null]] : [] // nothing chosen: one Near Mint
   const [at, setAt] = useState<At>() // where I clicked, so the form starts there
-  const openAt = (where?: At) => (e: React.MouseEvent) => { e.stopPropagation(); setAt(where); setEdit(true) }, open = openAt(), can = !!onSave && !!own
+  const openAt = (where?: At) => (e: React.MouseEvent) => { e.stopPropagation(); setAt(where); change(true) }, open = openAt(), can = !!onSave && !!own
   // the tap that closes a menu does only that: it doesn't also close the form or turn the card
   const closing = useRef(false)
   useEffect(() => {
@@ -114,20 +124,21 @@ export function BigCard({ card, id, from, now, show, market, onSave, onGone, hid
     <Dialog.Root open onOpenChange={away}>
       <Dialog.Portal>
         <Dialog.Overlay className={`dark ${back ? 'gone' : ''}`} />
-        <Dialog.Content className={`taken ${back ? 'gone' : zoomed ? 'zoomed' : ''}`} aria-describedby={undefined} onClick={away} onClickCapture={e => { if (closing.current && e.detail && e.currentTarget.contains(e.target as Node)) e.stopPropagation() }} onInteractOutside={e => e.preventDefault() /* it fills the screen: only a tap that closes a menu lands outside */} onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }) }}>
+        <Dialog.Content ref={box} className={`taken ${edit ? 'edits ' : ''}${back ? 'gone' : zoomed ? 'zoomed' : ''}`} aria-describedby={undefined} onClick={away} onClickCapture={e => { if (closing.current && e.detail && e.currentTarget.contains(e.target as Node)) e.stopPropagation() }} onInteractOutside={e => e.preventDefault() /* it fills the screen: only a tap that closes a menu lands outside */} onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }) }}>
           <Flight card={card} id={id} grade={copies[0]?.[0]} from={from} back={back} onZoom={setZoomed} onGone={onGone} />
           <div className={`facts ${edit ? 'editing' : ''}`}>
             <div className="name"><Dialog.Title className={onSave && own && !edit ? 'can' : undefined} onClick={onSave && own && !edit ? open : undefined}>{card.n}</Dialog.Title>{'\u2002'}<span className="set">{[(card.i?.[0] ?? card.s).replace(/Promos/, 'Promo'), card.i ? card.p!.split(' ').pop() : card.c].filter(Boolean).join(', ')}</span>{onSave && own && <button className="change" style={edit ? { visibility: 'hidden' } : undefined} aria-label={hidden ? 'Edit condition' : 'Edit condition and price'} title="Edit" onClick={open}><Ellipsis /></button>}</div>
-            <p className="kind"><span className={own ? 'ball' : 'ball not'} role="img" aria-label={own ? 'Caught' : 'Not caught yet'} title={own ? 'Caught' : 'Not caught yet'}><Pokeball /></span>{[CODE[card.i ? card.p!.split(' ')[0] : card.l], version(card), card.i ? card.i[1] : card.r?.slice(0, 4)].filter(Boolean).map(t => <span key={t as string}>{t} </span>)}</p>
+            <p className="kind"><span className={own ? 'ball' : 'ball not'} role="img" aria-label={own ? 'Caught' : 'Not caught yet'} title={own ? 'Caught' : 'Not caught yet'}><Pokeball /></span>{[CODE[card.i ? card.p!.split(' ')[0] : card.l], card.i?.[2] ?? version(card), card.i ? card.i[1] : card.r?.slice(0, 4)].filter(Boolean).map(t => <span key={t as string}>{t} </span>)}</p>
             {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit hidden={hidden} market={market} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
               {/* every condition I have, with what it's worth */}
               {(copies.length > 0 || price || (onSave && !own)) && (
                 <div className={`worth ${copies.length > 1 ? 'priced' : ''}`}>
                   {price && <div><b className="cost">{price}</b></div>}
-                  {copies.map((c, i) => { const [g] = c, price = show(c, mark?.currency); return (
+                  {copies.map((c, i) => { const [g, typed] = c, worth = show(c, mark?.currency), less = !hidden && worth && (typed == null || !mark?.currency) ? cut(g) : 0, price = less ? show(['NM', null]) : worth; return ( // a worn card at the market price: the full price and what its condition takes off
                     <div key={i}>
                       {copies.length > 1 && <span>#{i + 1}</span>}
                       {price && (can ? <button className="cost" title="Edit price" onClick={openAt({ row: i, price: true })}>{price}</button> : <b className="cost">{price}</b>)}
+                      {less > 0 && <em>−{less}%</em>}
                       {!price && can && <button className="noprice" onClick={openAt({ row: i, price: true })}>Add price</button>}
                       {can ? <button title={`${GRADES[g]}, edit`} onClick={openAt({ row: i })}>{g}</button> : <i title={GRADES[g]}>{g}</i>}
                     </div>

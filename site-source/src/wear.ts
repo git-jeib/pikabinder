@@ -2,13 +2,14 @@ import back from './back.jpg'
 import type { Grade } from './saved'
 
 // draws the back of a card as worn as its condition. The same card always gets the same marks
-type Look = { edge: number; corner: number; grain: number; scuff: number; scratches: number; specks: number; creases: number; dirt: number; torn?: boolean }
+// specks: white chips on the edge, dot: how big and how clear they are.
+type Look = { edge: number; corner: number; grain: number; scuff: number; scratches: number; specks: number; dot: number; dirt: number; torn?: boolean }
 const LOOKS: Record<Grade, Look | null> = {
   Sealed: null, NM: null, // clean
-  LP: { edge: 0.7, corner: 3.6, grain: 0.7, scuff: 0, scratches: 1, specks: 4, creases: 0, dirt: 0 },
-  MP: { edge: 6, corner: 16, grain: 1.3, scuff: 0.12, scratches: 16, specks: 40, creases: 0, dirt: 0.05 },
-  HP: { edge: 10.5, corner: 27, grain: 1.5, scuff: 0.2, scratches: 28, specks: 75, creases: 0, dirt: 0.07 },
-  DMG: { edge: 25, corner: 64, grain: 2, scuff: 0.5, scratches: 85, specks: 220, creases: 4, dirt: 0.3, torn: true },
+  LP: { edge: 0, corner: 0.8, grain: 0.3, scuff: 0, scratches: 0, specks: 5, dot: 0.45, dirt: 0 }, // dots u can barely see
+  MP: { edge: 0.2, corner: 2.2, grain: 0.4, scuff: 0, scratches: 0, specks: 13, dot: 0.8, dirt: 0 }, // dots u can see, but not a lot
+  HP: { edge: 0.7, corner: 4.5, grain: 0.6, scuff: 0, scratches: 0, specks: 28, dot: 1, dirt: 0 }, // quite some whitening
+  DMG: { edge: 25, corner: 64, grain: 2, scuff: 0.5, scratches: 85, specks: 220, dot: 1.2, dirt: 0.3, torn: true }, // worn all over and torn
 }
 const W = 630, H = 880, PAPER = [240, 236, 226]
 
@@ -66,30 +67,17 @@ export async function drawBack(canvas: HTMLCanvasElement, id: string, grade: Gra
   const line = (pts: number[][], width: number, color: string) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineWidth = width; g.strokeStyle = color; g.stroke() }
   g.lineCap = g.lineJoin = 'round'
   for (let i = 0; i < look.specks; i++) {
-    const side = rnd() < 0.7, x = side ? (rnd() < 0.5 ? between(1, 34) : W - between(1, 34)) : rnd() * W
-    g.fillStyle = `rgba(240,236,226,${between(0.35, 0.9)})`
-    g.beginPath(); g.ellipse(x, rnd() * H, between(0.6, 2.2), between(0.5, 1.5), rnd() * 3, 0, 7); g.fill()
+    // the whitening: small chips right on the edge, where the blue came off. Only a damaged card has dots on the flat part too
+    const chip = !look.torn || rnd() < 0.8, deep = rnd() ** 2 * 4, long = between(0.05, 0.95), side = rnd() * (W + H) * 2, flat = side < W * 2
+    const [x, y] = !chip ? [rnd() * W, rnd() * H] : flat ? [long * W, side < W ? deep : H - deep] : [side < W * 2 + H ? deep : W - deep, long * H]
+    const a = between(1.2, chip ? 4.5 : 2.6) * look.dot, b = between(1, 2.6) * look.dot
+    g.fillStyle = `rgba(240,236,226,${Math.min(1, between(0.65, 1) * look.dot)})`
+    g.beginPath(); g.ellipse(x, y, flat ? a : b, flat ? b : a, between(-0.3, 0.3), 0, 7); g.fill()
   }
   for (let i = 0; i < look.scratches; i++) {
     const x = rnd() * W, y = rnd() * H, a = between(-0.5, 0.5) + (rnd() < 0.5 ? 0 : 1.4), l = between(25, 170), bend = between(-9, 9)
     line([0, 0.33, 0.66, 1].map(t => [x + Math.cos(a) * l * t - Math.sin(a) * bend * t * (1 - t) * 4, y + Math.sin(a) * l * t + Math.cos(a) * bend * t * (1 - t) * 4]), between(0.5, 1.5), `rgba(244,242,236,${between(0.12, 0.5)})`)
   }
-  // creases: the card was bent there, so the print broke open: white, with a shadow on one side and light on the other
-  const crease = (x1: number, y1: number, x2: number, y2: number) => {
-    const n = 38, l = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / l, ny = (x2 - x1) / l; let off = 0
-    const pts = Array.from({ length: n + 1 }, (_, i) => { off = off * 0.8 + between(-3.2, 3.2); return [x1 + ((x2 - x1) * i) / n + nx * off, y1 + ((y2 - y1) * i) / n + ny * off] })
-    const shift = (d: number) => pts.map(([x, y]) => [x + nx * d, y + ny * d])
-    line(shift(7), 13, 'rgba(0,0,20,.13)'); line(shift(3.5), 6, 'rgba(0,0,20,.3)'); line(shift(-4), 6, 'rgba(255,255,255,.13)')
-    for (let i = 0; i < n; i++) if (rnd() < 0.9) line([pts[i], pts[i + 1]], between(1.4, 4.6), `rgba(240,236,226,${between(0.65, 1)})`)
-  }
-  const spots = [
-    () => crease(W - between(150, 220), -5, W + 5, between(170, 260)), // a corner that was folded over
-    () => crease(-5, between(520, 610), W + 5, between(430, 560)),
-    () => crease(between(200, 300), between(560, 620), between(120, 260), H + 5),
-    () => crease(-5, between(120, 200), between(180, 300), between(240, 320)),
-  ]
-  spots.slice(0, look.creases).forEach(f => f())
-
   if (look.torn) {
     // the lower left corner is gone: first the layer of bare paper, then the hole
     const bite = (s: number) => {

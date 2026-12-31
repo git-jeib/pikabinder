@@ -17,6 +17,7 @@ import { Title } from './Title'
 import { sparks } from './sparks'
 import { cost, masked, useSaved, invited, type Saved } from './saved'
 import { Connect } from './Connect'
+import { cut, useCut } from './cut'
 import { useMarket } from './market'
 import { Worth } from './Worth'
 import raw from './data.json'
@@ -24,7 +25,7 @@ import sticker from './sticker.png'
 
 // b binder, l language, n name, s set, t short set name, k short text on the card, c number, v version, u picture link,
 // h have, p other-language card used here, f holo type, e 1st edition, j jumbo, q unlimited, x picture shows the normal (1) or 1st edition (2) version, r release date, a artist
-type Card = { b: string; l: string; n: string; s: string; t?: string; k?: string; c: string; v: string; u?: string; h?: number; p?: string; f?: string; e?: number; j?: number; q?: number; x?: number; r?: string; a?: string; i?: string[] }
+type Card = { b: string; l: string; n: string; s: string; t?: string; k?: string; c: string; v: string; u?: string; w?: string; g?: [string, string]; h?: number; p?: string; f?: string; e?: number; j?: number; q?: number; x?: number; r?: string; a?: string; i?: string[] }
 const CARDS = raw as Card[]
 const PLACE = new WeakMap(CARDS.map((c, i) => [c, i]))
 const idOf = (c: Card) => [c.b, c.l, c.n, c.s, c.c, c.v].join('|') // its name in the online list
@@ -87,14 +88,15 @@ function toPages(cards: Card[], per: number) {
 }
 
 function Pocket({ c }: { c: Card }) {
+  const src = useCut(c.u)
   const [broken, setBroken] = useState(false)
   const own = !!(c.h || c.p)
-  const title = [c.n, `${c.i?.[0] ?? c.s} ${c.i ? c.p!.split(' ').pop() : c.c}`, version(c) || c.v, CODE[c.i ? c.p!.split(' ')[0] : c.l], c.p && !c.i ? `Have the ${c.p}` : own ? 'Caught' : 'Missing', c.x && `Picture shows the ${c.x === 2 ? '1st Edition' : 'normal'} version`].filter(Boolean).join('\n')
+  const title = [c.n, `${c.i?.[0] ?? c.s} ${c.i ? c.p!.split(' ').pop() : c.c}`, c.i?.[2] || version(c) || c.v, CODE[c.i ? c.p!.split(' ')[0] : c.l], c.p && !c.i ? `Have the ${c.p}` : own ? 'Caught' : 'Missing', c.x && `Picture shows the ${c.x === 2 ? '1st Edition' : 'normal'} version`].filter(Boolean).join('\n')
   return (
     <figure className={`pocket ${own ? 'own' : 'missing'}`} title={title} data-card={PLACE.get(c)} role="button" tabIndex={0}>
       <div className="sleeve">
         {c.u && !broken
-          ? <img src={c.u} alt={`${c.n}, ${c.s} ${c.c}`} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => setBroken(true)} onLoad={e => { const i = e.currentTarget, r = i.naturalWidth / i.naturalHeight; if (r > 0.67 && r < 0.76) i.style.objectFit = 'fill' }} /> // a card fills its sleeve, so its corners are where they should be
+          ? <img src={src} alt={src ? `${c.n}, ${c.s} ${c.c}` : ''} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => setBroken(true)} onLoad={e => { const i = e.currentTarget, r = i.naturalWidth / i.naturalHeight; if (r > 0.67 && r < 0.76) i.style.objectFit = 'fill' }} /> // a card fills its sleeve, so its corners are where they should be
           : <div className="nopic"><b>{c.n}</b><span>{c.s}</span><span>{c.c || c.v}</span></div>}
         {/* one line: a longer text gets smaller letters */}
         <figcaption style={{ '--len': `${c.k ?? ''} EN ${c.f ?? ''} ${c.e ? '1st Ed' : ''}`.trim().length + 1 } as React.CSSProperties}>
@@ -121,6 +123,12 @@ const Page = memo(function Page({ cards, column, per = 9, over, children }: { ov
   )
 })
 
+// the back of a card, seen through its sleeve
+function Behind({ w }: { w?: string }) {
+  const src = useCut(w), [broken, setBroken] = useState(false)
+  return broken ? null : <img className="rear" src={src ?? (w ? undefined : cardBack)} alt="" referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => setBroken(true)} />
+}
+
 // the other side of a page: the same pockets seen from behind, so left and right are swapped
 const Rear = memo(function Rear({ cards, per, column }: { cards: Card[]; per: number; column?: number }) {
   const n = Math.sqrt(per), big = !!cards[0]?.j
@@ -128,8 +136,8 @@ const Rear = memo(function Rear({ cards, per, column }: { cards: Card[]; per: nu
     <div className={`page ${big ? 'big' : ''}`}>
       {(big ? cards : Array.from({ length: per }, (_, i) => cards[i - (i % n) + n - 1 - (i % n)])).map((c, i) => column !== undefined && !big && i % n !== column ? <i key={i} /> : (
         <figure key={i} className={`pocket ${c && !c.h && !c.p ? 'missing' : ''}`}>
-          {/* non-TCG cards have other backs, there u only see the sleeve */}
-          {c && <div className="sleeve">{c.b !== 'Miscellaneous' && <img className="rear" src={cardBack} alt="" draggable={false} decoding="sync" />}</div>}
+          {/* non-TCG cards have their own backs. No picture of it: there u only see the sleeve */}
+          {c && <div className="sleeve">{(c.w || c.b !== 'Miscellaneous') && <Behind w={c.w} />}</div>}
         </figure>
       ))}
     </div>
@@ -192,11 +200,11 @@ export default function App() {
   const touch = wide < 700 || (wide < 1024 && tall > wide), cols = wide < 700 ? 2 : 3, per = cols * cols
   const pages = useMemo(() => {
     const from = (b: string) => cards.filter(c => c.b === b && (lang === 'All' || c.l === lang))
-    // Show caught: the caught binder cards, then the non-TCG ones at the end
-    return toPages(caught ? [...from('Binder').filter(c => c.h || c.p), ...from('Miscellaneous')] : from(set), per)
-  }, [cards, set, lang, caught, per])
-  const totals = useMemo(() => cards.filter(c => c.b === 'Binder' && (lang === 'All' || c.l === lang)), [cards, lang])
-  const have = totals.filter(c => c.h).length
+    // the binder cards, then the non-TCG ones at the end: those are not on the list of the game, but they count
+    return toPages(main ? [...from('Binder').filter(c => !caught || c.h || c.p), ...from('Miscellaneous').filter(c => !caught || c.h)] : from(set), per)
+  }, [cards, set, main, lang, caught, per])
+  const totals = useMemo(() => cards.filter(c => (c.b === 'Binder' || c.b === 'Miscellaneous') && (lang === 'All' || c.l === lang)), [cards, lang])
+  const have = totals.filter(c => c.h || c.p).length // p: caught in another language
 
   // on a PC u see two pages, like in a real binder: page 1 lies right of the cover, then 2 and 3 together, and so on
   // at: the number of the right page; i: how many times it's flipped
@@ -280,7 +288,7 @@ export default function App() {
   useEffect(() => {
     const t = setTimeout(() => {
       const step = two ? 2 : 1, list = [...pages.slice(p + 1, p + 1 + step), ...pages.slice(Math.max(0, p - step - +two), Math.max(0, p - +two))].flat()
-      nearby.current = list.flatMap(c => { if (!c.u) return []; const img = new Image(); img.referrerPolicy = 'no-referrer'; img.src = c.u; img.decode().catch(() => {}); return [img] })
+      nearby.current = list.flatMap(c => { if (!c.u) return []; const img = new Image(); img.referrerPolicy = 'no-referrer'; void cut(c.u).then(u => { img.src = u; return img.decode() }).catch(() => {}); return [img] })
     }, turn ? 300 : 0)
     return () => clearTimeout(t)
   }, [pages, p, two, turn])

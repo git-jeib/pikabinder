@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react'
+
+// some pictures are scans with a black or white border around the card. Their link ends with #cut=left,top,right,bottom,corner (in pixels of the picture):
+// that much is taken off here, and the corners become round, so only the card is left. The cut picture stays in the memory of the page
+// round: how round the corners of a cut card are, for the layers around its picture
+export const round = new Map<string, string>()
+const made = new Map<string, string>(), busy = new Map<string, Promise<string>>()
+
+export const cut = (u: string) => {
+  const m = u.match(/#cut=(\d+),(\d+),(\d+),(\d+),(\d+)$/)
+  if (!m) return Promise.resolve(u)
+  if (!busy.has(u)) busy.set(u, (async () => {
+    const [l, t, r, b, corner] = m.slice(1).map(Number)
+    let out = u // no luck: then with its border
+    try {
+      const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.src = u
+      await i.decode()
+      const c = document.createElement('canvas'), g = c.getContext('2d')!
+      c.width = i.naturalWidth - l - r; c.height = i.naturalHeight - t - b
+      g.beginPath(); g.roundRect(0, 0, c.width, c.height, corner); g.clip()
+      round.set(u, `${(corner / c.width) * 100}%/${(corner / c.height) * 100}%`)
+      g.drawImage(i, -l, -t)
+      const blob = await new Promise<Blob | null>(done => c.toBlob(done, 'image/webp', 0.92))
+      if (blob) out = URL.createObjectURL(blob)
+    } catch { /* offline, or the site doesn't allow it */ }
+    made.set(u, out)
+    return out
+  })())
+  return busy.get(u)!
+}
+
+// the picture to show: undefined while it's being cut
+export function useCut(u?: string) {
+  const [, again] = useState(0), ready = !u || !u.includes('#cut=') ? u : made.get(u)
+  useEffect(() => {
+    if (!u || ready) return
+    let on = true
+    cut(u).then(() => { if (on) again(n => n + 1) })
+    return () => { on = false }
+  }, [u, ready])
+  return ready
+}

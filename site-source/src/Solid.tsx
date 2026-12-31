@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Grade } from './saved'
 import { pattern } from './foil'
+import { holo } from './holo'
 import { drawBack } from './wear'
+import { round, useCut } from './cut'
 
 // the other side, with the marks of its condition
 function Back({ id, grade }: { id: string; grade?: Grade | null }) {
@@ -16,12 +18,21 @@ function Back({ id, grade }: { id: string; grade?: Grade | null }) {
 
 const CARD = 63 / 88, MOST = 4
 // a card with real thickness: it leans to the pointer or finger, light slides over it and foil cards get their colors. Left alone it sways a little
-export function Solid({ src, alt, foil, id, grade, over, away, like, onZoom, onError }: { onZoom: (in_: boolean) => void; src: string; alt: string; foil?: string; id?: string; grade?: Grade | null; over: boolean; away: boolean; like: HTMLElement | null; onError: () => void }) {
+export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, over, away, like, onZoom, onError }: { onZoom: (in_: boolean) => void; src: string; alt: string; foil?: string; real?: string[]; id?: string; rear?: string; grade?: Grade | null; over: boolean; away: boolean; like: HTMLElement | null; onError: () => void }) {
+  const src = useCut(link), rear = useCut(behind)
+  const [where, kind] = real ?? [], shine = useRef<HTMLDivElement>(null), light = useRef<ReturnType<typeof holo>>(null)
   const solid = useRef<HTMLDivElement>(null), leaves = useRef(away)
   leaves.current = away
   // the picture in the binder is the same one, so its shape is known before this one is there
   const [ar, setAr] = useState(() => like instanceof HTMLImageElement && like.naturalWidth ? like.naturalWidth / like.naturalHeight : CARD)
   const card = ar > 0.67 && ar < 0.76 // stickers and coins are no cards: no edge, no gloss
+
+  useEffect(() => {
+    if (!card || !kind) return
+    const made = holo(shine.current!.appendChild(document.createElement('canvas')), where ?? '', kind)
+    light.current = made
+    return () => { light.current = null; made.end() }
+  }, [card, where, kind])
 
   useEffect(() => {
     const el = solid.current!, hold = el.parentElement!
@@ -46,6 +57,7 @@ export function Solid({ src, alt, foil, id, grade, over, away, like, onZoom, onE
       const [ax, ay] = quiet ? [0, 0] : aim ?? [Math.sin(s * 0.8) * 0.3 * soft, Math.cos(s * 0.62) * 0.22 * soft]
       x += (ax - x) * 0.12; y += (ay - y) * 0.12
       for (const [k, v] of [['--x', x], ['--y', y], ['--tilt', Math.min(1, Math.hypot(x, y))]] as const) el.style.setProperty(k, v.toFixed(4))
+      light.current?.draw(x, y)
       if (leaves.current && zoom.k > 1) set(1, 0, 0) // small again on its way back
       for (const p of ['k', 'x', 'y'] as const) at[p] += (zoom[p] - at[p]) * (quiet ? 1 : 0.3)
       const lean = 1 / at.k; el.style.setProperty('--lean', lean.toFixed(3)); el.style.translate = `${at.x.toFixed(2)}px ${at.y.toFixed(2)}px`; el.style.scale = at.k.toFixed(4)
@@ -101,14 +113,16 @@ export function Solid({ src, alt, foil, id, grade, over, away, like, onZoom, onE
 
   const part = foil && /reverse/i.test(foil) ? 'around' : ''
   return (
-    <div ref={solid} className={`solid ${card ? 'card' : ''}`} style={{ aspectRatio: ar, ...(ar >= CARD ? { width: '100%' } : { height: '100%' }) }}>
+    <div ref={solid} className={`solid ${card ? 'card' : ''}`} style={{ aspectRatio: ar, ...(round.has(link) && { '--round': round.get(link) }), ...(ar >= CARD ? { width: '100%' } : { height: '100%' }) }}>
       {card && <i className="under" />}
       <div className={`turn ${over ? 'over' : ''}`}>
       {card && <><i className="edge" /><i className="edge" /><i className="edge" /></>}
-      {id && <div className="face rearface"><Back id={id} grade={grade} />{card && <i className="gloss" />}</div>}
+      {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={rear} alt="" referrerPolicy="no-referrer" draggable={false} />{card && <i className="gloss" />}</div> : id && <div className="face rearface"><Back id={id} grade={grade} />{card && <i className="gloss" />}</div>}
       <div className="face">
         <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={onError} onLoad={e => setAr(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
-        {card && foil && <>
+        {/* the real holo of this card: it only shines where the printed one does */}
+        {card && kind && <div ref={shine} className={`holo ${where ? '' : part}`} />}
+        {card && foil && !kind && <>
           <i className={`foil ${part}`} />
           {/* the texture of this very card: only the fine bright details of its picture are left over (its sparkles, lines and stars), and those catch the light */}
           <svg className="none" aria-hidden><filter id="fine" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { Search, X } from 'lucide-react'
 import { Pick } from './Edit'
+import { useCut } from './cut'
 import { Pokeball } from './Pokeball'
 import { eraIn, ERAS } from './era'
 import { symbolOf } from './symbols'
@@ -13,8 +14,8 @@ export type Found = { b: string; l: string; n: string; s: string; c: string; v: 
 const MOST = 60 // so many rows at first, and again so many near the end of the list
 
 function Thumb({ u }: { u?: string }) {
-  const [broken, setBroken] = useState(false)
-  return <span className="thumb">{u && !broken && <img src={u} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(true)} />}</span>
+  const [broken, setBroken] = useState(false), src = useCut(u)
+  return <span className="thumb">{src && !broken && <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(true)} />}</span>
 }
 
 function Stamp({ set, lang }: { set: string; lang?: string }) {

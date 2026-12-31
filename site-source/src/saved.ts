@@ -8,6 +8,7 @@ export const GRADES = { Sealed: 'Sealed, never opened', NM: 'Near Mint', LP: 'Li
 export type Grade = keyof typeof GRADES
 // a worn card is worth less than a Near Mint one
 const CUT: Partial<Record<Grade, number>> = { LP: 15, MP: 25, HP: 40, DMG: 60 }
+export const cut = (grade: Grade) => CUT[grade] ?? 0
 export const part = (grade: Grade) => (100 - (CUT[grade] ?? 0)) / 100
 export const MONEY = ['PHP', 'USD', 'EUR', 'JPY'] as const
 export type Money = typeof MONEY[number]
