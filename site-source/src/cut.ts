@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { slow } from './slow'
 
 // some pictures are scans with a black or white border around the card. Their link ends with #cut=left,top,right,bottom,corner (in pixels of the picture):
 // that much is taken off here, and the corners become round, so only the card is left. The cut picture stays in the memory of the page
@@ -39,12 +40,15 @@ export const cut = (u: string) => {
 // most pictures also come 360 dots wide. On a page that looks good enough, and it's a lot less to load and unpack.
 // real: how wide it's shown, in dots of the screen
 const BIG = /^https:\/\/((media\.)?pokumon\.com|pokecottagecdn\.com|assets\.tcgdex\.net|tcg\.mik\.moe|storage\.googleapis\.com\/images\.pricecharting\.com)\//
+// slow phones get them 256 wide. Decided once per visit, so a picture is never loaded in two sizes
+const tiny = slow()
 export const light = (u: string | undefined, real: number) => {
   if (!u || real > 360) return u
+  if (tiny && BIG.test(u) && !u.includes('#') && location.hostname.endsWith('.vercel.app')) return `/_vercel/image?url=${encodeURIComponent(u.startsWith('https://pokecottagecdn.com/') ? u.replace(/__large\.webp$/, '__thumb.webp') : u)}&w=256&q=75`
   if (u.endsWith('__large.webp') && u.startsWith('https://pokecottagecdn.com/')) return u.replace(/__large\.webp$/, '__thumb.webp')
   // these have no small one, so our host makes it (see vercel.json). Not on the test site
   if (BIG.test(u) && !u.includes('#') && location.hostname.endsWith('.vercel.app')) return `/_vercel/image?url=${encodeURIComponent(u)}&w=360&q=75`
-  return u.startsWith('https://cdn.shopify.com/') && !u.includes('#') ? u.replace(/([?&])width=\d+/, '$1width=360') : u
+  return u.startsWith('https://cdn.shopify.com/') && !u.includes('#') ? u.replace(/([?&])width=\d+/, `$1width=${tiny ? 256 : 360}`) : u
 }
 
 // the picture to show: undefined while it's being cut

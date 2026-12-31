@@ -28,6 +28,7 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
   // slow phones: just the card, its light and holo only come when it's touched
   const [lively, setLively] = useState(() => !slow()), awake = useRef(lively)
   awake.current = lively
+  const born = useRef(performance.now()) // slow phones: the sharp picture waits until the card has landed
   const solid = useRef<HTMLDivElement>(null), leaves = useRef(away)
   leaves.current = away
   // the light on both sides. It's only drawn on the side u see, or on both while the card turns
@@ -167,7 +168,7 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
       {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={rear} alt="" referrerPolicy="no-referrer" draggable={false} />{card && lively && <canvas className="gloss" />}</div> : id && <div className="face rearface">{lively && <Back id={id} grade={grade} wait={slow() ? 0 : 950} />}{card && lively && <canvas className="gloss" />}</div>}
       <div className="face">
         <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding={quick === link ? 'sync' : 'async'} style={sharp ? undefined : { background: `url("${quick}") 0 0/100% 100%` }} onError={onError}
-          onLoad={e => { const i = e.currentTarget; setAr(i.naturalWidth / i.naturalHeight); if (!sharp) i.decode().catch(() => {}).then(() => setSharp(true)) }} />
+          onLoad={e => { const i = e.currentTarget; setAr(i.naturalWidth / i.naturalHeight); if (!sharp) setTimeout(() => i.decode().catch(() => {}).then(() => setSharp(true)), slow() ? Math.max(0, 800 - (performance.now() - born.current)) : 0) }} />
         {/* the real holo of this card: it only shines where the printed one does */}
         {card && kind && lively && <div ref={shine} className={`holo ${where ? '' : part}`} />}
         {card && foil && !kind && lively && <>

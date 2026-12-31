@@ -25,6 +25,8 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .slow .stars{filter:none}
 .slow .space.hushed .astro{visibility:hidden}
 .slow .area{will-change:transform}
+/* stars, glow and window as one flat picture: Pikachu floats in front of it, so nothing has to be laid over anything */
+.slow .space{background:radial-gradient(70vmax 46vmax at 50% 52%,#8b5cf638,#0000 72%)}.slow .astro{z-index:1}.slow .glow{display:none}
 .slow .under{display:none}
 
 /* electric title: soft glow, and the arcs flicker now and then */
@@ -107,6 +109,9 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .n3 .sheet.s1{width:calc(var(--w) + 6px)}
 .sheet.s1>.page{margin-left:calc(-9px - var(--w))}.sheet.s2>.page{margin-left:calc(-15px - var(--w)*2)}
 .sheet>.page{width:var(--pw)}
+/* slow phones: a turning page in one piece, and all pages with fewer dots (see soften in Binder3D.tsx) */
+.stage .sheet.whole{width:var(--pw)}.stage .whole>.page{margin-left:0}
+.soft>*{zoom:.5}.stage .sheet.soft{width:calc(var(--pw)/2);height:calc(var(--ph)/2)}
 /* phones and tablets: a page is drawn once and then only moved, not drawn again at every angle */
 .lite .sheet:not(.cover){will-change:transform}
 /* it gets darker when the page turns away from the light, and under a turning page */
@@ -384,9 +389,6 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .say::before{content:attr(data-text);position:absolute;inset:0;z-index:-1;color:#150d3d;-webkit-text-stroke:.2em #150d3d;stroke-linejoin:round;paint-order:stroke}
 .cue .say{font-size:22px}
 .sky{display:none;max-width:none}
-/* slow phones: a soft light out of the binder when it opens, instead of the sparks */
-.flash{position:fixed;inset:0;z-index:40;pointer-events:none;background:radial-gradient(closest-side,#fff6d8,#ffe08a99 45%,#ffd54a00);will-change:opacity;opacity:.003}.flash.go{animation:flash .8s ease-out both}
-@keyframes flash{0%{opacity:0}22%{opacity:.85}100%{opacity:0}}
 .cue .hand{position:absolute;left:calc(100% + 14px);top:2px;width:30px;height:30px;color:#fff;filter:drop-shadow(0 1px 3px #0009);animation:tug 1.8s ease-in-out infinite}
 @keyframes tug{0%{transform:translateY(-6px);opacity:0}20%{transform:translateY(-6px);opacity:1}70%{transform:translateY(64px);opacity:1}90%,100%{transform:translateY(64px);opacity:0}}
 /* first time open: this tells how to turn the pages, in logo style on top of the darkened cards. It all fades out together */
