@@ -1,3 +1,4 @@
+import { slow } from './slow'
 import { useEffect, useRef, useState } from 'react'
 import picture from './astronaut.webp'
 
@@ -67,6 +68,7 @@ void main() {
 export function Astronaut() {
   const ref = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), [ready, setReady] = useState(false)
   useEffect(() => {
+    if (slow()) return setFlat(true) // it stands still there, so one picture is enough
     const reel = ref.current!, canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true })
     if (!gl) return setFlat(true)
     const program = gl.createProgram()!
@@ -133,6 +135,7 @@ export function Astronaut() {
       // two stills at a time, so the site stays smooth while they are made
       let n = 0
       const next = () => {
+        if (slow()) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return setFlat(true) }
         for (let k = 0; k < 2 && n < all; k++, n++) { draw((n / all) * LOOP); page.drawImage(canvas, (n % COLS) * w, Math.floor(n / COLS) * h) }
         if (n < all) later = window.setTimeout(next, 24)
         else { gl.getExtension('WEBGL_lose_context')?.loseContext(); setReady(true) }

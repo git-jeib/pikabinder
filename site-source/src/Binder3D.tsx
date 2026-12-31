@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { energy } from './energy'
+import { sheen } from './sheen'
 import { COVER, EDGE, FOLD_MS, LEAN, RIM, SHOW, SHUT, SPINE, TILT, TURN_MS, ZIP_MS } from './settings'
 import { slow, tooSlow } from './slow'
 import { createPortal } from 'react-dom'
@@ -158,6 +159,10 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     let beams = 0
     const firstBeam = window.setTimeout(() => { beam(); beams = window.setInterval(beam, 5000) }, 1000)
     const sky = document.createElement('canvas')
+    // slow phones: pictures of the binder, see snap()
+    const still = document.createElement('div')
+    still.className = 'layer'
+    host.insertBefore(still, css.domElement)
     let electric = null as ReturnType<typeof energy> | null
     sky.className = 'layer sky'
     host.append(...shines, sky, grip)
@@ -196,7 +201,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const flash = new THREE.PointLight('#ffd873', 0, 0, 0)
     flash.position.set(200, 0, 160)
     body.add(flash)
-    if (gl && !matchMedia('(prefers-reduced-motion:reduce)').matches) try { electric = energy(sky, camera, body, lid, base, p => { if (flash.intensity !== p * 5) { flash.intensity = p * 5; wake() } }) } catch { /* no second 3D layer: it just opens without electricity */ }
+    if (gl && !(lite && slow()) && !matchMedia('(prefers-reduced-motion:reduce)').matches) try { electric = energy(sky, camera, body, lid, base, p => { if (flash.intensity !== p * 5) { flash.intensity = p * 5; wake() } }) } catch { /* no second 3D layer: it just opens without electricity */ }
     lid.rotation.z = Math.PI // same shape, turned so the round corners point out
     const side = add(new THREE.BoxGeometry(10, 1, 1), yellow, -SPINE + 5, 0, 0)
     const spine = add(none(), yellow, 0, 0, -COVER / 2 - 1)
@@ -300,7 +305,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     let TOP = 0.4
     const END = 0.996, place = (e: number) => END - (END - TOP) * e
     const pull = () => {
-      if (!row || !track) return
+      if (!row || !track || ready) return
       const e = 0.5 - 0.5 * Math.cos(Math.PI * zip), at = place(e), p = track.getPointAt(at), t = track.getTangentAt(at), size = 0.75 + 0.45 * Math.min(1, e * 4)
       row.place((i, k) => WALL + (i % 2 ? 1 : -1) * (1.4 + 3.4 * THREE.MathUtils.clamp((at - k) * 40, 0, 1) * Math.min(1, (1 - e) * 30)))
       slider.position.set(boardW / 2 + p.x * shell.scale.x, p.y * shell.scale.y, WALL)
@@ -317,6 +322,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       pull()
     }
     const size = ({ spread, width, up, pw, ph, tall }: Size) => {
+      forget()
       apart = spread
       // the drawing area covers the whole window and stays the same size while the menu slides
       const W = innerWidth, H = tall + PAD * 2
@@ -349,7 +355,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       coverH = ph + EDGE * 2
       electric?.size(W, H, coverH, boardW, !spread && W - boardW * scale < 200)
       clearTimeout(later)
-      if (built.w) { stretch(); if (built.w !== boardW || built.h !== coverH) later = window.setTimeout(() => { shape(); pose(); draw() }, 250) } else shape()
+      if (built.w) { stretch(); if (built.w !== boardW || built.h !== coverH) later = window.setTimeout(() => { forget(); shape(); pose(); draw() }, 250) } else shape()
       base.position.x = SPINE + boardW / 2
       side.scale.y = coverH - 8
       inner.scale.y = coverH - RIM * 2
@@ -372,9 +378,10 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       moved = true
       draw()
     }
+    let ready = false // the pictures for slow phones are there
     let moved = true // the shadows have to be drawn again
     // only: just the pages moved, so the binder itself is still right as it's drawn
-    const draw = (only = false) => { if (!only) { if (gl && moved) gl.shadowMap.needsUpdate = true; moved = false; gl?.render(scene, camera) } css.render(scene, camera); if (fold === 1) follow() }
+    const draw = (only = false) => { if (ready) paint(); else { if (making) { forget(); only = false; moved = true } if (!only) { if (gl && moved) gl.shadowMap.needsUpdate = true; moved = false; gl?.render(scene, camera) } } css.render(scene, camera); if (fold === 1) follow() }
 
     // where a part of the zipper is on screen, counted from the top left of the stage
     let shift = [0, 0]
@@ -392,7 +399,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       const d = 'M' + Array.from({ length: 24 }, (_, i) => spot(TOP * 0.93 + (END - TOP * 0.93) * 0.75 * (i / 23)).map((n, k) => (n - shift[k]).toFixed(1)).join(' ')).join('L')
       rays.forEach(p => p.setAttribute('d', d))
       }
-      if (!lit || calm) return
+      if (!lit || calm || ready) return
       // electricity out of the open part, and the binder shakes as long as the slider moves
       const at = place(e), from = TOP * 0.45, n = Math.max(2, Math.round((at - from) * 42)), moved = Math.abs(at - wasAt), line = track
       wasAt = at
@@ -404,7 +411,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     }
     let lit = false, wasAt = 0, shake = 0
     // the cover is pushed up a bit by what's inside while the zipper opens
-    const bulge = (e: number) => { wing.rotation.y = LEAN + (Math.PI - LEAN) * e - 0.075 * Math.sin((Math.PI / 2) * (1 - zip)) * (lit || fold < 1 ? e : 0) }
+    const bulge = (e: number) => { wing.rotation.y = LEAN + (Math.PI - LEAN) * e - 0.075 * Math.sin((Math.PI / 2) * (1 - zip)) * (!ready && (lit || fold < 1) ? e : 0) }
 
     // fold: 0 = open, 1 = closed. The front cover folds over the pages and grows by the width of the spine
     let fold = 0, foldTo = 0, last = 0, turned = 0
@@ -440,11 +447,11 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     // the edges of the pages below stick out a bit: 1 to 3 of them, see .page in binder.css
     const seen = [0, 0], edges = (k: number, n: number) => { if (seen[k] !== n) { seen[k] = n; els[k].dataset.under = `${n}` } }
     const heap = (v: number) => {
-      stacks.forEach((s, k) => { s.h = Math.max(0.1, 7 + 24 * (k ? 1 - Math.max(0, v) : v)); s.m.visible = s.h > 1; s.m.scale.z = s.h; s.m.position.z = s.h / 2; s.top.position.z = s.h; edges(k, Math.round(1 + 2 * THREE.MathUtils.clamp(k ? 1 - v : v, 0, 1))) })
+      stacks.forEach((s, k) => { s.h = light() ? (k || v >= 0 ? 19 : 0.1) : Math.max(0.1, 7 + 24 * (k ? 1 - Math.max(0, v) : v)); s.m.visible = s.h > 1; s.m.scale.z = s.h; s.m.position.z = s.h / 2; s.top.position.z = s.h; edges(k, Math.round(1 + 2 * THREE.MathUtils.clamp(k ? 1 - v : v, 0, 1))) })
     }
     const set = (v: number) => { pileTo = v < 0 ? NOTHING : v; wake() }
-    // slow phones get the same movements, only lighter: less dots, shadows that wait, a soft glow instead of sparks, and the 3D part rests while a page turns
-    const light = () => lite && slow()
+    // slow phones get the same movements, only lighter: pictures of the binder, less dots, a soft glow instead of sparks, and stacks that are always as high
+    function light() { return lite && slow() }
     const glow = () => {
       const g = document.createElement('div')
       g.className = 'flash'
@@ -459,25 +466,25 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
     let spin = 0, start = 0, frame = 0, jolt = 0
     // a phone that can't keep up draws the binder with less dots, but only while it moves. Standing still it's always at its sharpest
-    const LESS = [1, 0.72, 0.5]
+    const LESS = [1, 0.72, 0.5, 0.35]
     let level = 0, sharp = 0, was = 0, odd = false, drawn = false, late: number[] = []
     const detail = (k: number) => { if (gl && k !== sharp) { sharp = k; gl.setViewport(0, 0, innerWidth * LESS[k], viewH * LESS[k]); electric?.detail(LESS[k]); lay() } }
     // with less dots only the lower left part of the drawing is used, and that's stretched. A new size for the whole drawing would freeze it for a moment
-    function lay() { for (const e of [css.domElement, gl?.domElement, ...shines, sky]) if (e) { const k = e === sky || e === gl?.domElement ? LESS[sharp] : 1; e.style.transformOrigin = '0 100%'; e.style.transform = `translate(${shift[0]}px,${shift[1]}px)${k < 1 ? ` scale(${1 / k})` : ''}` } }
+    function lay() { for (const e of [css.domElement, still, gl?.domElement, ...shines, sky]) if (e) { const k = e === sky || e === gl?.domElement ? LESS[sharp] : 1; e.style.transformOrigin = '0 100%'; e.style.transform = `translate(${shift[0]}px,${shift[1]}px)${k < 1 ? ` scale(${1 / k})` : ''}` } }
     const keepUp = (busy: boolean) => {
       if (!busy) { late = []; return detail(0) }
-      if (lite && slow()) { level = 2; return detail(2) }
+      if (light()) { level = 3; return detail(3) }
       if (gap) late.push(gap)
       if (late.length > 2) { const mid = late.sort((a, b) => a - b)[1]; late = []; if (lite && mid > 24) level = Math.min(2, Math.max(level + 1, mid > 48 ? 2 : 1)) }
       detail(level)
     }
-    // under 25 pictures a second, 8 times in one movement: this phone needs the simpler one from now on
+    // under 30 pictures a second, 8 times in one movement: this phone needs the simpler one from now on
     let gap = 0, slowly = 0
     const clock = (t: number, busy: boolean) => {
       gap = busy && was ? t - was : 0
       was = busy ? t : 0
       if (!busy) slowly = 0
-      else if (lite && gap > 40 && gap < 1000 && ++slowly > 7) tooSlow()
+      else if (lite && gap > 34 && gap < 1000 && ++slowly > 7) tooSlow()
     }
     const tick = (t: number) => {
       frame = 0
@@ -536,12 +543,130 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (shake) { shake = shake < 0.04 ? 0 : shake * 0.86; busy = true }
       const only = !!spin && !jolt && !shake && fold === foldTo && zip === zipTo && drawn
       clock(t, busy)
-      if (!only) keepUp(busy)
+      if (!only && !ready) keepUp(busy)
       // too slow: the shadows only follow every second picture, or at the end
       if (level && busy && moved && (slow() || (odd = !odd))) { moved = false; draw(); moved = true } else draw(only)
       drawn = !busy || only
       if (busy) wake()
+      else if (light() && !ready) plan()
       electric?.sync()
+    }
+    // slow phones: the binder is drawn once in every way it can stand still, and once per half, lying flat. From then on only these
+    // pictures are shown and moved, and nothing has to be drawn in 3D anymore. A new size throws them away
+    let snaps: Record<string, HTMLCanvasElement> = {}, making = 0
+    const flat = [0, 1].map(k => {
+      const plate = new CSS3DObject(document.createElement('div')), edge = new CSS3DObject(document.createElement('div'))
+      plate.element.className = 'plate'; edge.element.className = 'plate rim'
+      plate.visible = edge.visible = false
+      edge.rotation.y = k ? Math.PI / 2 : -Math.PI / 2
+      ;(k ? body : wing).add(plate, edge)
+      return { plate, edge }
+    })
+    const tag = document.createElement('div')
+    tag.className = 'layer'
+    host.insertBefore(tag, grip)
+    // copy what was just drawn: this part of it, counted from the lower left
+    const copy = (x: number, y: number, w: number, h: number) => {
+      const c = document.createElement('canvas'), r = gl!.getPixelRatio(), all = gl!.domElement
+      c.width = Math.round(w * r); c.height = Math.round(h * r)
+      c.getContext('2d')!.drawImage(all, Math.round(x * r), all.height - Math.round((y + h) * r), c.width, c.height, 0, 0, c.width, c.height)
+      c.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px`
+      return c
+    }
+    const MARGIN = 14, TAG = 120, names = ['shut', 'none', 'some', 'left', 'right', 'tag']
+    const now = () => (fold === 1 ? 'shut' : pile < 0 ? 'none' : 'some')
+    const snap = (name: string) => {
+      const kept = [fold, zip, pile, wing.rotation.y, binder.rotation.x, binder.rotation.y, binder.rotation.z, seen[0], seen[1]], shut = name === 'shut' || name === 'tag', half = name === 'left' || name === 'right'
+      const glow = flash.intensity
+      flash.intensity = 0
+      fold = zip = shut ? 1 : 0
+      heap(name === 'none' ? NOTHING : name === 'some' ? 0.5 : pile)
+      pose(); pull()
+      binder.rotation.set(TILT + SHOW.x * turned, SHOW.y * turned - (LEAN / 2) * apart * (1 - turned), 0)
+      const hidden: THREE.Object3D[] = [], hide = (...all: THREE.Object3D[]) => all.forEach(o => { if (o.visible) { o.visible = false; hidden.push(o) } })
+      if (name === 'shut') hide(slider)
+      if (name === 'tag') hide(...body.children.filter(o => o !== slider && o !== flash))
+      gl!.setViewport(0, 0, innerWidth, viewH)
+      gl!.shadowMap.needsUpdate = true
+      let out: HTMLCanvasElement
+      if (half) {
+        // from straight above, without any lean
+        const place = body.position.clone(), size = body.scale.x
+        binder.rotation.set(0, 0, 0); body.position.set(0, 0, 0); body.scale.setScalar(1); wing.rotation.y = 0
+        if (name === 'right') hide(wing); else hide(...body.children.filter(o => o !== wing && o !== flash))
+        const w = boardW + MARGIN * 2 + (name === 'right' ? SPINE * 2 : 0), h = coverH + MARGIN * 2, x = name === 'right' ? boardW / 2 : -SPINE - boardW / 2
+        const fit = Math.min(innerWidth / w, viewH / h, 1), above = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 3000)
+        above.position.set(x, 0, 1500)
+        gl!.setViewport(0, 0, w * fit, h * fit)
+        gl!.render(scene, above)
+        out = copy(0, 0, w * fit, h * fit)
+        out.style.width = `${w}px`; out.style.height = `${h}px`
+        body.position.copy(place); body.scale.setScalar(size)
+      } else {
+        gl!.render(scene, camera)
+        if (name === 'tag') { const [x, y] = spot(place(1)); out = copy(x - shift[0] - TAG / 2, viewH - (y - shift[1]) - TAG / 2, TAG, TAG); out.style.left = out.style.top = `${-TAG / 2}px` }
+        else out = copy(0, 0, innerWidth, viewH)
+      }
+      hidden.forEach(o => { o.visible = true })
+      sharp = -1; detail(0)
+      flash.intensity = glow
+      fold = kept[0]; zip = kept[1]
+      heap(kept[2]); pose(); pull()
+      wing.rotation.y = kept[3]
+      binder.rotation.set(kept[4], kept[5], kept[6])
+      snaps[name] = out
+    }
+    // one picture at a time with a rest in between, starting with what's on screen now: that one takes over, so nobody sees the others being made
+    function plan() {
+      if (!gl || making || ready) return
+      making = window.setTimeout(function step() {
+        if (frame || spin || fold !== foldTo || zip !== zipTo || hold) { making = 0; return wake() }
+        const first = now(), name = [first, ...names].find(n => !snaps[n])
+        if (name) {
+          snap(name)
+          if (name === first) { still.replaceChildren(...['shut', 'none', 'some'].flatMap(n => snaps[n] ?? [])); gl!.domElement.style.display = 'none'; if (name === 'shut') draw3d() }
+          making = window.setTimeout(step, 60)
+          return
+        }
+        making = 0
+        still.replaceChildren(snaps.shut, snaps.none, snaps.some)
+        flat[0].plate.element.replaceChildren(snaps.left); flat[1].plate.element.replaceChildren(snaps.right)
+        tag.replaceChildren(snaps.tag)
+        flat.forEach(({ plate, edge }, k) => {
+          plate.element.style.width = snaps[k ? 'right' : 'left'].style.width; plate.element.style.height = `${coverH + MARGIN * 2}px`
+          edge.element.style.width = `${COVER + WALL}px`; edge.element.style.height = `${coverH - CORNER * 2}px`
+        })
+        gl!.domElement.style.display = sky.style.display = 'none'
+        ready = true
+        draw()
+      }, 200)
+    }
+    // the first picture misses the slider, so the real drawing stays until all are there
+    function draw3d() { gl!.domElement.style.display = ''; gl!.shadowMap.needsUpdate = true; gl!.render(scene, camera); still.replaceChildren() }
+    function forget() {
+      clearTimeout(making); making = 0; snaps = {}
+      if (gl) gl.domElement.style.display = sky.style.display = ''
+      still.replaceChildren(); tag.replaceChildren()
+      for (const f of flat) f.plate.visible = f.edge.visible = false
+      if (ready) { ready = false; pull(); moved = true }
+    }
+    // show the right pictures for how the binder is now
+    function paint() {
+      const between = fold > 0 && fold < 1, name = between ? '' : now(), wide = boardW + SPINE * 2 * turned
+      for (const n of ['shut', 'none', 'some']) snaps[n].style.visibility = n === name ? '' : 'hidden'
+      for (const f of flat) f.plate.visible = f.edge.visible = between
+      if (between) {
+        flat[0].plate.scale.x = wide / boardW
+        flat[0].plate.position.x = -wide / 2
+        flat[0].edge.position.set(-wide, 0, (WALL - COVER) / 2)
+        flat[1].plate.position.x = boardW / 2
+        flat[1].edge.position.set(SPINE + boardW, 0, (WALL - COVER) / 2)
+      }
+      tag.style.visibility = fold === 1 ? '' : 'hidden'
+      if (fold === 1 && track) {
+        const e = 0.5 - 0.5 * Math.cos(Math.PI * zip), turn = (at: number) => { const t = track!.getTangentAt(at); return -Math.atan2(t.y, t.x) }, [x, y] = spot(place(e))
+        tag.style.transform = `translate(${x}px,${y}px) rotate(${turn(place(e)) - turn(place(1))}rad) scale(${(0.75 + 0.45 * Math.min(1, e * 4)) / 1.2})`
+      }
     }
     const wake = () => { frame ||= requestAnimationFrame(tick) }
     // pull the slider: it follows the finger along the zipper. Far enough and the binder opens, else it slides back
@@ -622,13 +747,13 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (lite && !slow()) {
         const dot = new Uint8Array(4), c = gl.getContext(), once = () => { const t = performance.now(); gl!.render(scene, camera); c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, dot); return performance.now() - t }
         once()
-        if (Math.min(once(), once()) > 34) tooSlow()
+        if (Math.min(once(), once()) > 24) tooSlow()
       }
       moved = true
       wake()
     }, 500)
     return () => {
-      clearTimeout(early)
+      clearTimeout(early); clearTimeout(making)
       clearTimeout(firstBeam); clearInterval(beams)
       cancelAnimationFrame(frame)
       clearTimeout(later)
@@ -649,6 +774,16 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
   }, [els]) // eslint-disable-line react-hooks/exhaustive-deps -- cols and scale never change: App makes a new binder for those
 
   useLayoutEffect(() => { api.current?.size({ spread, width, up, pw, ph, tall }) }, [spread, width, up, pw, ph, tall])
+
+  // phones: the shine of a page as one picture, only used when it's a slow one (see .slow in binder.css)
+  const small = scale < 1
+  useEffect(() => {
+    if (!small) return
+    const el = box.current!
+    let on = true, url = ''
+    const later = setTimeout(() => sheen(w, cols, pw, ph, GAP).then(u => { url = u; if (on && u) el.style.setProperty('--sheen', `url(${u})`); else URL.revokeObjectURL(u) }), 200)
+    return () => { on = false; clearTimeout(later); if (url) URL.revokeObjectURL(url) }
+  }, [small, w, cols, pw, ph])
 
   useEffect(() => { api.current?.set(done) }, [done])
   useLayoutEffect(() => { if (turn) api.current?.turn(turn.d); else api.current?.stop() }, [turn])

@@ -20,6 +20,10 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 @keyframes float{from{transform:translate(-105%,calc(var(--from) - 50%)) rotate(calc(var(--spin)*-1)) scale(var(--a))}to{transform:translate(calc(100vw + 5%),calc(var(--to) - 50%)) rotate(var(--spin)) scale(var(--b))}}
 @keyframes floatback{from{transform:translate(calc(100vw + 5%),calc(var(--to) - 50%)) rotate(var(--spin)) scale(var(--b))}to{transform:translate(-105%,calc(var(--from) - 50%)) rotate(calc(var(--spin)*-1)) scale(var(--a))}}
 @media (prefers-reduced-motion:reduce){.astro{animation:none;transform:translate(-10%,-10%) rotate(-12deg) scale(.45)}.reel.on,.reel.on>div,.reel.on canvas{animation:none}}
+/* slow phones: nothing in the background moves, and no blur that has to be made again for every picture of the screen */
+.slow .astro{animation:none;will-change:auto;transform:translate(62vw,3vh) rotate(-12deg) scale(.42);transform-origin:0 0}
+.slow .stars{filter:none}
+
 /* electric title: soft glow, and the arcs flicker now and then */
 .title{overflow:visible;filter:drop-shadow(0 0 3px #19c8f580)}
 .head .title{will-change:transform}
@@ -92,6 +96,9 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .stage{position:relative;width:100%;cursor:default;user-select:none;touch-action:pan-y}
 .stage .layer{position:absolute!important;left:0;top:0;pointer-events:none}
 .stage .sheet{pointer-events:auto!important}
+/* the halves of the binder as pictures while it opens on a slow phone */
+.plate{pointer-events:none!important;backface-visibility:hidden;will-change:transform}
+.plate.rim{background:linear-gradient(90deg,#1c1c20 62%,#e0b000 62%);backface-visibility:visible}
 .sheet{width:var(--pw);height:var(--ph)}
 .sheet.front,.sheet.back{backface-visibility:hidden;overflow:hidden;width:calc(var(--w) + 9px)}
 .n3 .sheet.s1{width:calc(var(--w) + 6px)}
@@ -135,6 +142,12 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .missing .nopic{background:#e4e4e7;color:#52525b}
 .page.big{grid-template-columns:auto;grid-template-rows:auto;align-content:center}
 .big .pocket{width:calc(var(--w)*(var(--n) - .15))}
+/* slow phones: all the see-through layers of a page are one picture, made in sheen.ts */
+.slow .lite .page:not(.big,:has(.empty)){background:#161618}
+.slow .lite .page:not(.big,:has(.empty))::before,.slow .lite .page:not(.big) .pocket::before,.slow .lite .page:not(.big) .sleeve:not(:has(.rear))::after{display:none}
+.slow .lite .page:not(.big,:has(.empty))::after{z-index:4;background:var(--sheen) 0 0/100% 100% no-repeat}
+.slow .lite .left>.page::after,.slow .lite .back>.page::after{transform:scaleX(-1)}
+.slow .lite .sleeve{background:#ffd420;box-shadow:none}.slow .lite .sleeve:has(.rear){opacity:1}.slow .lite .sleeve:has(.rear)::after{background:#e8b500e0}
 /* no cards: one plain page, with the note printed on it */
 .empty{position:absolute;inset:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1.5px dotted #ffffff40;text-align:center;color:#a1a1aa;font-size:calc(14px/var(--s));line-height:1.5;animation:appear .5s ease-out}
 /* moved a bit to the right: the face has to look centered, not the whole picture with its long ear */

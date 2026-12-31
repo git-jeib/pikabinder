@@ -24,10 +24,14 @@ function typos(a: string, b: string, max: number) {
   return Math.min(...row.slice(Math.max(0, a.length - max)))
 }
 
+// the word without its ending: surfer, surfers and surfing are all "surf", dancer and dancing are "danc"
+const stem = (w: string) => { const s = w.replace(/ies$/, 'y').replace(/(ings?|ers?|ed|es|e|s)$/, ''); return s.length < 3 ? w : s.replace(/([^aeiou])\1$/, '$1') }
+
 export function searcher<T>(cards: T[], text: (c: T) => string, title: (c: T) => string) {
   const index = new Map(cards.map(c => [c, { words: new Set(words(text(c))), joined: clean(title(c)).replace(/[^\p{L}\p{N}]/gu, '') }]))
   const all = [...new Set([...index.values()].flatMap(x => [...x.words]))]
-  // the best kind of match that exists: whole word (short words and numbers), start of a word, middle of a word, then typos
+  const stems = all.map(w => /\d/.test(w) ? '' : stem(w))
+  // the best kind of match that exists: whole word (short words and numbers), start of a word, middle of a word, another ending, then typos
   const find = (q: string) => {
     // another Pokémon: only cards that really name it, no lookalikes
     if (POKEMON.has(q)) return { q, joined: false, hit: new Set(all.filter(w => w === q)) }
@@ -37,7 +41,10 @@ export function searcher<T>(cards: T[], text: (c: T) => string, title: (c: T) =>
     if (!hit.length && q.length > 2) hit = all.filter(w => w.includes(q))
     const joined = !hit.length && q.length > 3 && [...index.values()].some(x => x.joined.includes(q))
     if (!hit.length && !joined && q.length > 3 && !/\d/.test(q)) {
-      const max = q.length > 7 ? 2 : 1, far = all.map(w => /\d/.test(w) ? 9 : typos(q, w, max)), best = Math.min(...far)
+      const base = stem(q)
+      hit = all.filter((_, i) => stems[i] === base)
+      if (hit.length) return { q, joined, hit: new Set(hit) }
+      const max = q.length > 7 ? 2 : 1, far = all.map((w, i) => /\d/.test(w) ? 9 : Math.min(typos(q, w, max), base.length > 3 ? typos(base, stems[i], 1) + 0.5 : 9)), best = Math.min(...far)
       if (best <= max) hit = all.filter((_, i) => far[i] === best)
     }
     return { q, joined, hit: new Set(hit) }

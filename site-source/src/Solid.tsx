@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Grade } from './saved'
 import { pattern } from './foil'
 import { holo } from './holo'
+import { slow } from './slow'
 import { drawBack } from './wear'
 import { light as lighter, round, useCut } from './cut'
 import { etch, foil as rainbow, gloss, type Light } from './gloss'
@@ -24,6 +25,9 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
   const quick = lighter(link, 0), [sharp, setSharp] = useState(quick === link)
   const src = useCut(link), rear = useCut(behind)
   const [where, kind] = real ?? [], shine = useRef<HTMLDivElement>(null), light = useRef<ReturnType<typeof holo>>(null)
+  // slow phones: just the card, its light and holo only come when it's touched
+  const [lively, setLively] = useState(() => !slow()), awake = useRef(lively)
+  awake.current = lively
   const solid = useRef<HTMLDivElement>(null), leaves = useRef(away)
   leaves.current = away
   // the light on both sides. It's only drawn on the side u see, or on both while the card turns
@@ -35,11 +39,11 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
   const card = ar > 0.67 && ar < 0.76 // stickers and coins are no cards: no edge, no gloss
 
   useEffect(() => {
-    if (!card || !kind) return
+    if (!card || !kind || !lively) return
     const made = holo(shine.current!.appendChild(document.createElement('canvas')), where ?? '', kind)
     light.current = made
     return () => { light.current = null; made.end() }
-  }, [card, where, kind])
+  }, [card, where, kind, lively])
 
   useEffect(() => {
     const el = solid.current!, hold = el.parentElement!
@@ -59,21 +63,23 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
     const mid = () => { const r = hold.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
     const into = (k: number, cx: number, cy: number) => { const [mx, my] = mid(), q = Math.max(1, Math.min(MOST, k)) / zoom.k; set(k, cx - mx - (cx - mx - zoom.x) * q, cy - my - (cy - my - zoom.y) * q) }
     const start = performance.now(), lights = new Map<HTMLCanvasElement, Light>()
-    let last = start, wrote = ''
+    let last = start, wrote = '', drew = false
     const tick = (t: number) => {
       frame = requestAnimationFrame(tick)
       // left alone it only sways very slowly: every second picture of the screen is enough, nobody can see the difference
       const still = !aim && zoom.k === 1 && Math.abs(at.k - 1) < 0.0005 && Math.hypot(at.x, at.y) < 0.05, dt = t - last
       if (still && !leaves.current && dt < 28) return
+      const lazy = slow(), turns = t - side.current.at < 900
+      if (lazy && still && !leaves.current && !turns && awake.current === drew && Math.hypot(x, y) < 0.004) return // nothing changes
       last = t
       const steps = Math.min(6, dt / 16.7), ease = (k: number) => 1 - (1 - k) ** steps // just as fast on a slow screen
       const s = (t - start) / 1000, soft = Math.min(1, s / 2) // still flat while it flies in
-      const [ax, ay] = quiet ? [0, 0] : aim ?? [Math.sin(s * 0.8) * 0.3 * soft, Math.cos(s * 0.62) * 0.22 * soft]
+      const [ax, ay] = quiet || (lazy && !aim) ? [0, 0] : aim ?? [Math.sin(s * 0.8) * 0.3 * soft, Math.cos(s * 0.62) * 0.22 * soft]
       x += (ax - x) * ease(0.12); y += (ay - y) * ease(0.12)
       for (const [k, v] of [['--x', x], ['--y', y], ['--tilt', Math.min(1, Math.hypot(x, y))]] as const) el.style.setProperty(k, v.toFixed(4))
+      drew = awake.current
       light.current?.draw(x, y)
-      const turns = t - side.current.at < 900
-      for (const c of el.querySelectorAll<HTMLCanvasElement>('canvas.gloss,canvas.foil,canvas.pale')) {
+      if (drew) for (const c of el.querySelectorAll<HTMLCanvasElement>('canvas.gloss,canvas.foil,canvas.pale')) {
         if (!turns && !!c.closest('.rearface') !== side.current.over) continue
         if (!lights.has(c)) lights.set(c, (c.matches('.gloss') ? gloss : c.matches('.foil') ? rainbow : etch)(c))
         lights.get(c)!(x, y, shape.current)
@@ -84,7 +90,7 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
       if (now !== wrote) { wrote = now; el.style.setProperty('--lean', (1 / at.k).toFixed(3)); el.style.translate = `${at.x.toFixed(2)}px ${at.y.toFixed(2)}px`; el.style.scale = at.k.toFixed(4) }
     }
     frame = requestAnimationFrame(tick)
-    const down = (e: PointerEvent) => { if (!fingers.size) moved = 0; if ((e.target as HTMLElement).closest('.edit,.priced,button')) return; fingers.set(e.pointerId, e)
+    const down = (e: PointerEvent) => { if (el.contains(e.target as Node)) setLively(true); if (!fingers.size) moved = 0; if ((e.target as HTMLElement).closest('.edit,.priced,button')) return; fingers.set(e.pointerId, e)
       if (fingers.size > 1) drop(); else if (e.pointerType !== 'mouse' && zoom.k === 1 && !leaves.current && !room.classList.contains('edits')) pull = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, speed: 0, at: e.timeStamp } }
     let moved = 0
     // a swipe down with one finger puts the card back: it comes along with the finger. Not when it's bigger, then the finger moves it around
@@ -163,8 +169,8 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
         <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding={quick === link ? 'sync' : 'async'} style={sharp ? undefined : { background: `url("${quick}") 0 0/100% 100%` }} onError={onError}
           onLoad={e => { const i = e.currentTarget; setAr(i.naturalWidth / i.naturalHeight); if (!sharp) i.decode().catch(() => {}).then(() => setSharp(true)) }} />
         {/* the real holo of this card: it only shines where the printed one does */}
-        {card && kind && <div ref={shine} className={`holo ${where ? '' : part}`} />}
-        {card && foil && !kind && <>
+        {card && kind && lively && <div ref={shine} className={`holo ${where ? '' : part}`} />}
+        {card && foil && !kind && lively && <>
           <canvas className={`foil ${part}`} />
           {/* the texture of this very card: only the fine bright details of its picture are left over (its sparkles, lines and stars), and those catch the light */}
           <svg className="none" aria-hidden><filter id="fine" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">

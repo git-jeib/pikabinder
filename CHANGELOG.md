@@ -3,6 +3,8 @@
 ## 2026-12-31
 
 ### Added
+- The QR code of the site is etched into the cover of the closed binder.
+- The search finds near words and more typos: surfer, surfers and surffer all find the Surfing cards.
 - Swipe down on an open card to put it back in the binder.
 - Like a card with the heart under its price, next to the share button: it pops, and the animated Pikachu of Pokémon Crystal hops out. Everybody can like a card once, and the number of likes is next to the heart.
 - Click a card to take it out of the binder: flip it, zoom in, and see its holo and wear.
@@ -32,7 +34,7 @@
 
 ### Changed
 - 90 cards that showed the price from Europe show the US market price now, also in the graph.
-- Slow phones keep the real opening and page turn, in a lighter version.
+- Slow phones keep the real opening and page turn, in a much lighter version: the binder and the shine of its pages are pictures, the background stands still, and a card you take out shines when you touch it. Slow phones are also spotted sooner.
 - A tapped card starts to move right away and is in the middle sooner.
 - Pictures load bit by bit, 5 pages at a time.
 - The graph is drawn in steps with a shaded fill, like a chart in a terminal.

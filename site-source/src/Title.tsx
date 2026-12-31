@@ -1,3 +1,4 @@
+import { slow } from './slow'
 import { useEffect, useRef } from 'react'
 
 // sharp, slanted letters made of straight thick lines
@@ -22,6 +23,7 @@ function flicker(svg: SVGSVGElement) {
   const arcs = [...svg.querySelectorAll<SVGPathElement>('.arcs path')], start = performance.now(), head = svg.closest('.head')
   let later = 0
   const step = () => {
+    if (slow()) return arcs.forEach(a => { a.style.opacity = '' }) // no flicker on slow phones
     const on = head ? head.classList.contains('on') : !document.querySelector('.head.on'); // the one in the head, or the one on the cover
     let next = LOOP
     arcs.forEach((a, i) => {
