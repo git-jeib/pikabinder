@@ -29,6 +29,7 @@
 - The holo of more cards: sparkle dust all over the 30th Celebration Classic Collection, the most in the art and on the border, a moving sheen with stars in three shapes on the Prismatic Evolutions Pikachu ex 028/131, pillars of light on other new ex and art cards, a flat mirror or bubbles on the newer reverse holos.
 
 ### Changed
+- Runs lighter on slow phones: the binder isn't drawn again on every frame anymore while you wait, look at a card or turn a page, and small phones load a lighter picture where the card is shown small. A phone that can't keep up draws the binder less sharp, only while it moves.
 - Search opens in place of the binder instead of a pop-up, and a card you choose opens zoomed in.
 - The logo and card menu are on the left, the other buttons on the right.
 - Opening the binder looks more like real life: bright yellow light that slowly fades like in a camera, an even glow out of the zipper, thin lightning, hot sparks that cool down and fall, and dust floating in the light.
@@ -57,6 +58,7 @@
 - Long search results load more cards when you scroll down.
 
 ### Fixed
+- Another currency in the price form only changed the sign, not the number: 500 PHP became 500 USD. Now it's converted with the rates of today.
 - Some pictures stayed empty for a long time.
 - A yellow strip next to the spine while the binder closes.
 - A dark shadow covered half of the card while it was flipping.

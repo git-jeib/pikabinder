@@ -1,5 +1,5 @@
 import { CODE, real, version } from './codes'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DropdownMenu as Menu } from 'radix-ui'
 import { ChevronDown, CircleDashed, Copy, Search, Zap } from 'lucide-react'
@@ -19,7 +19,7 @@ import { Title } from './Title'
 import { sparks } from './sparks'
 import { cost, masked, useSaved, invited, GRADES, type Grade, type Item, type Saved } from './saved'
 import { Connect } from './Connect'
-import { cut, useCut } from './cut'
+import { cut, light, useCut } from './cut'
 import { useMarket } from './market'
 import { Worth } from './Worth'
 import { linked, linkOf } from './link'
@@ -89,8 +89,11 @@ function toPages(cards: Card[], per: number) {
   return pages.concat(cards.filter(c => c.j).map(c => [c]))
 }
 
+// how wide a card is shown in its pocket, in dots of the screen: up to 360, or more
+const Dots = createContext(999)
+
 function Pocket({ c }: { c: Card }) {
-  const src = useCut(c.u)
+  const dots = useContext(Dots), [whole, setWhole] = useState(false), full = useCut(c.u), src = whole || c.j ? full : light(full, dots)
   const [broken, setBroken] = useState(false)
   const own = !!(c.h || c.p)
   const title = [c.n, `${c.i?.[0] ?? c.s} ${c.i ? c.p!.split(' ').pop() : c.c}`, c.i?.[2] || version(c) || c.v, CODE[c.i ? c.p!.split(' ')[0] : c.l], c.p && !c.i ? `Have the ${c.p}` : own ? 'Caught' : 'Missing', c.x && `Picture shows the ${c.x === 2 ? '1st Edition' : 'normal'} version`].filter(Boolean).join('\n')
@@ -98,7 +101,7 @@ function Pocket({ c }: { c: Card }) {
     <figure className={`pocket ${own ? 'own' : 'missing'}`} title={title} data-card={PLACE.get(c)} role="button" tabIndex={0}>
       <div className="sleeve">
         {c.u && !broken
-          ? <img src={src} alt={src ? `${c.n}, ${c.s} ${c.c}` : ''} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => setBroken(true)} onLoad={e => { const i = e.currentTarget, r = i.naturalWidth / i.naturalHeight; if (r > 0.67 && r < 0.76) i.style.objectFit = 'fill' }} /> // a card fills its sleeve, so its corners are where they should be
+          ? <img src={src} alt={src ? `${c.n}, ${c.s} ${c.c}` : ''} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => src === full ? setBroken(true) : setWhole(true)} onLoad={e => { const i = e.currentTarget, r = i.naturalWidth / i.naturalHeight; if (r > 0.67 && r < 0.76) i.style.objectFit = 'fill' }} /> // a card fills its sleeve, so its corners are where they should be
           : <div className="nopic"><b>{c.n}</b><span>{c.s}</span><span>{c.c || c.v}</span></div>}
         {/* one line: a longer text gets smaller letters */}
         <figcaption style={{ '--len': `${c.k ?? ''} EN ${c.f ?? ''} ${c.e ? '1st Ed' : ''}`.trim().length + 1 } as React.CSSProperties}>
@@ -242,6 +245,7 @@ export default function App() {
   const alone = zoomed(plain, width, phone ? room - 8 : tall - HEAD, cols, scale) / scale
   const w = spread ? alone + (halved(alone * scale, width, cols, scale) / scale - alone) * spread : alone
   // how far it reaches left and right of the middle
+  const dots = w * scale * devicePixelRatio <= 360 ? 360 : 999
   const half = span(w, cols, scale), reachL = half * (3 - spread), reachR = half * (1 + spread)
   const over = Math.max(0, reaches(w, cols, scale, tall).height - room) // how much of the free space below the binder it takes
 
@@ -325,10 +329,16 @@ export default function App() {
   useEffect(() => {
     const t = setTimeout(() => {
       const step = two ? 2 : 1, list = [...pages.slice(p + 1, p + 1 + step), ...pages.slice(Math.max(0, p - step - +two), Math.max(0, p - +two))].flat()
-      nearby.current = list.flatMap(c => { if (!c.u) return []; const img = new Image(); img.referrerPolicy = 'no-referrer'; void cut(c.u).then(u => { img.src = u; return img.decode() }).catch(() => {}); return [img] })
+      nearby.current = list.flatMap(c => { if (!c.u) return []; const img = new Image(); img.referrerPolicy = 'no-referrer'; void cut(c.u).then(u => { img.src = c.j ? u : light(u, dots)!; return img.decode() }).catch(() => {}); return [img] })
     }, turn ? 300 : 0)
     return () => clearTimeout(t)
-  }, [pages, p, two, turn])
+  }, [pages, p, two, turn, dots])
+  // the sharp pictures of the cards u see now, only loaded, so a card is sharp right away when u take it out
+  useEffect(() => {
+    if (folded || turn || dots > 360) return
+    const t = setTimeout(() => pages.slice(Math.max(0, p - +two), p + 1).flat().forEach(c => { if (light(c.u, dots) !== c.u) { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.src = c.u! } }), 900)
+    return () => clearTimeout(t)
+  }, [pages, p, two, turn, dots, folded])
 
   const arrow = (d: number) => (
     <button className="sr-only" disabled={d > 0 ? !canNext && !shut : shut} onClick={() => go(d)} aria-label={d > 0 ? (shut ? 'Open the binder' : 'Next page') : 'Previous page'} />
@@ -510,7 +520,7 @@ export default function App() {
           <div className={`glow cover-glow ${folded ? 'lit' : ''}`} />
           {arrow(-1)}{arrow(1)}
           <div ref={floats} className={`relative z-[3] can-prev ${canNext ? 'can-next' : ''}`}>
-            <Binder3D
+            <Dots value={dots}><Binder3D
                 key={`${cols}${touch}`} cols={cols} scale={scale}
                 shut={folded} zipped={zipped} cover={<Cover />}
                 cue={hint && <span className="cue"><Say>Unzip me!</Say><Hand /></span>}
@@ -520,13 +530,13 @@ export default function App() {
                 right={<Page key={`${swap} ${high}`} per={per} cards={pages[two ? high * 2 : high]} over={memo}>{pages.length ? undefined : none}</Page>}
                 front={turn ? k => <Page cards={pages[two ? low * 2 : low]} per={per} column={k} /> : undefined}
                 back={turn ? k => two ? <Page cards={pages[low * 2 + 1]} per={per} column={k} /> : <Rear cards={pages[low]} per={per} column={k} /> : undefined}
-              />
+              /></Dots>
           </div>
         </div>
         <Finder views={SEARCHED} touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || real(c).l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => real(c).s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} priced={priced} find={(q, own, lang, set, grade, sort) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => (own === 'dupes' ? c.b === 'Dupes' : own === 'other' ? c.b === 'Miscellaneous' : c.b !== 'Dupes' && (own === 'all' || (own === 'caught') === !!(c.h || c.p))) && (!lang || real(c).l === lang) && (!set || real(c).s === set) && (!grade || inState(c, grade)) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return sort === PLAIN ? hits.sort((a, b) => same(b) - same(a)) : byPrice(hits, sort) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
         {invited && <Connect onDone={check} />}
         {(graph || ghost) && points.length > 0 && <Worth veiled={hidden} onVeil={mine ? () => hide(!hidden) : undefined} out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
-        {out && <BigCard link={location.origin + location.pathname + link} rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
+        {out && <BigCard link={location.origin + location.pathname + link} rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} convert={market.convert} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
         <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }}>
           {/* phones: the menu and the search below the binder, close to the thumb */}
           {phone && <div className={`tray ${folded ? '' : 'on'}`} style={{ top: -over, height: FOOT }} inert={folded}>{worth}{menu}{search}</div>}

@@ -3,7 +3,8 @@ import type { Grade } from './saved'
 import { pattern } from './foil'
 import { holo } from './holo'
 import { drawBack } from './wear'
-import { round, useCut } from './cut'
+import { light as lighter, round, useCut } from './cut'
+import { etch, foil as rainbow, gloss, type Light } from './gloss'
 
 // the other side, with the marks of its condition
 function Back({ id, grade }: { id: string; grade?: Grade | null }) {
@@ -19,12 +20,18 @@ function Back({ id, grade }: { id: string; grade?: Grade | null }) {
 const CARD = 63 / 88, MOST = 4
 // a card with real thickness: it leans to the pointer or finger, light slides over it and foil cards get their colors. Left alone it sways a little
 export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, over, away, like, onZoom, onError }: { onZoom: (in_: boolean) => void; src: string; alt: string; foil?: string; real?: string[]; id?: string; rear?: string; grade?: Grade | null; over: boolean; away: boolean; like: HTMLElement | null; onError: () => void }) {
+  // the small picture that's already in the binder stands in until the sharp one is ready
+  const quick = lighter(link, 0), [sharp, setSharp] = useState(quick === link)
   const src = useCut(link), rear = useCut(behind)
   const [where, kind] = real ?? [], shine = useRef<HTMLDivElement>(null), light = useRef<ReturnType<typeof holo>>(null)
   const solid = useRef<HTMLDivElement>(null), leaves = useRef(away)
   leaves.current = away
+  // the light on both sides. It's only drawn on the side u see, or on both while the card turns
+  const side = useRef({ over, at: -Infinity }), shape = useRef(CARD)
+  if (side.current.over !== over) side.current = { over, at: performance.now() }
   // the picture in the binder is the same one, so its shape is known before this one is there
   const [ar, setAr] = useState(() => like instanceof HTMLImageElement && like.naturalWidth ? like.naturalWidth / like.naturalHeight : CARD)
+  shape.current = ar
   const card = ar > 0.67 && ar < 0.76 // stickers and coins are no cards: no edge, no gloss
 
   useEffect(() => {
@@ -51,17 +58,30 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
     // zoom in on one point, so what's under the pointer or between the fingers stays there
     const mid = () => { const r = hold.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
     const into = (k: number, cx: number, cy: number) => { const [mx, my] = mid(), q = Math.max(1, Math.min(MOST, k)) / zoom.k; set(k, cx - mx - (cx - mx - zoom.x) * q, cy - my - (cy - my - zoom.y) * q) }
-    const start = performance.now()
+    const start = performance.now(), lights = new Map<HTMLCanvasElement, Light>()
+    let last = start, wrote = ''
     const tick = (t: number) => {
+      frame = requestAnimationFrame(tick)
+      // left alone it only sways very slowly: every second picture of the screen is enough, nobody can see the difference
+      const still = !aim && zoom.k === 1 && Math.abs(at.k - 1) < 0.0005 && Math.hypot(at.x, at.y) < 0.05, dt = t - last
+      if (still && !leaves.current && dt < 28) return
+      last = t
+      const steps = Math.min(6, dt / 16.7), ease = (k: number) => 1 - (1 - k) ** steps // just as fast on a slow screen
       const s = (t - start) / 1000, soft = Math.min(1, s / 2) // still flat while it flies in
       const [ax, ay] = quiet ? [0, 0] : aim ?? [Math.sin(s * 0.8) * 0.3 * soft, Math.cos(s * 0.62) * 0.22 * soft]
-      x += (ax - x) * 0.12; y += (ay - y) * 0.12
+      x += (ax - x) * ease(0.12); y += (ay - y) * ease(0.12)
       for (const [k, v] of [['--x', x], ['--y', y], ['--tilt', Math.min(1, Math.hypot(x, y))]] as const) el.style.setProperty(k, v.toFixed(4))
       light.current?.draw(x, y)
+      const turns = t - side.current.at < 900
+      for (const c of el.querySelectorAll<HTMLCanvasElement>('canvas.gloss,canvas.foil,canvas.pale')) {
+        if (!turns && !!c.closest('.rearface') !== side.current.over) continue
+        if (!lights.has(c)) lights.set(c, (c.matches('.gloss') ? gloss : c.matches('.foil') ? rainbow : etch)(c))
+        lights.get(c)!(x, y, shape.current)
+      }
       if (leaves.current && zoom.k > 1) set(1, 0, 0) // small again on its way back
-      for (const p of ['k', 'x', 'y'] as const) at[p] += (zoom[p] - at[p]) * (quiet ? 1 : 0.3)
-      const lean = 1 / at.k; el.style.setProperty('--lean', lean.toFixed(3)); el.style.translate = `${at.x.toFixed(2)}px ${at.y.toFixed(2)}px`; el.style.scale = at.k.toFixed(4)
-      frame = requestAnimationFrame(tick)
+      for (const p of ['k', 'x', 'y'] as const) at[p] += (zoom[p] - at[p]) * (quiet ? 1 : ease(0.3))
+      const now = `${at.x.toFixed(2)}px ${at.y.toFixed(2)}px ${at.k.toFixed(4)}`
+      if (now !== wrote) { wrote = now; el.style.setProperty('--lean', (1 / at.k).toFixed(3)); el.style.translate = `${at.x.toFixed(2)}px ${at.y.toFixed(2)}px`; el.style.scale = at.k.toFixed(4) }
     }
     frame = requestAnimationFrame(tick)
     const down = (e: PointerEvent) => { if (!fingers.size) moved = 0; if ((e.target as HTMLElement).closest('.edit,.priced,button')) return; fingers.set(e.pointerId, e) }
@@ -117,13 +137,14 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
       {card && <i className="under" />}
       <div className={`turn ${over ? 'over' : ''}`}>
       {card && <><i className="edge" /><i className="edge" /><i className="edge" /></>}
-      {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={rear} alt="" referrerPolicy="no-referrer" draggable={false} />{card && <i className="gloss" />}</div> : id && <div className="face rearface"><Back id={id} grade={grade} />{card && <i className="gloss" />}</div>}
+      {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={rear} alt="" referrerPolicy="no-referrer" draggable={false} />{card && <canvas className="gloss" />}</div> : id && <div className="face rearface"><Back id={id} grade={grade} />{card && <canvas className="gloss" />}</div>}
       <div className="face">
-        <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={onError} onLoad={e => setAr(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+        <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding={quick === link ? 'sync' : 'async'} style={sharp ? undefined : { background: `url("${quick}") 0 0/100% 100%` }} onError={onError}
+          onLoad={e => { const i = e.currentTarget; setAr(i.naturalWidth / i.naturalHeight); if (!sharp) i.decode().catch(() => {}).then(() => setSharp(true)) }} />
         {/* the real holo of this card: it only shines where the printed one does */}
         {card && kind && <div ref={shine} className={`holo ${where ? '' : part}`} />}
         {card && foil && !kind && <>
-          <i className={`foil ${part}`} />
+          <canvas className={`foil ${part}`} />
           {/* the texture of this very card: only the fine bright details of its picture are left over (its sparkles, lines and stars), and those catch the light */}
           <svg className="none" aria-hidden><filter id="fine" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
             <feColorMatrix type="saturate" values="0" result="gray" /><feGaussianBlur stdDeviation="4" />
@@ -131,10 +152,10 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
             <feComposite in="gray" in2="soft" operator="arithmetic" k2=".5" k3=".5" />
             <feComponentTransfer><feFuncR type="linear" slope="7" intercept="-3.68" /><feFuncG type="linear" slope="7" intercept="-3.68" /><feFuncB type="linear" slope="7" intercept="-3.68" /></feComponentTransfer>
           </filter></svg>
-          <div className={`etch ${part}`}><img src={src} alt="" referrerPolicy="no-referrer" draggable={false} /><i /></div>
-          {pattern(foil) && <div className={`print ${part}`}><i className="foil" style={pattern(foil)} /></div>}
+          <div className={`etch ${part}`}><b><img src={src} alt="" referrerPolicy="no-referrer" draggable={false} /></b><canvas className="pale" /></div>
+          {pattern(foil) && <div className={`print ${part}`}><b style={pattern(foil)}><canvas className="foil" /></b></div>}
         </>}
-        {card && <i className="gloss" />}
+        {card && <canvas className="gloss" />}
       </div>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+
 // sharp, slanted letters made of straight thick lines
 const LETTERS = [
   'M8 42 11 13H21L25 20 21 28 9 30',
@@ -13,9 +15,33 @@ const LETTERS = [
 ]
 const ARCS = ['M-4 25 1 21-1 17 5 12 3 7 10 3', 'M66 14 71 9 74 13 80 6 84 11 90 5', 'M171 15 176 10 179 14 186 7 189 12 197 8', 'M214 27 218 32 215 36 219 42 213 48', 'M121 51 128 48 132 52 140 48', 'M20 51 27 48 31 52 39 48']
 
+// phones and tablets: the arcs jump between on and off, at the same times as the animation in binder.css. An animation keeps the phone drawing
+// the whole screen all the time, also between two flickers. This only does something at the moment it changes
+const LOOP = 3600, OFF = [[0.89, 0.92], [0.95, 1]], SHIFT = [0, 1300, 2400]
+function flicker(svg: SVGSVGElement) {
+  const arcs = [...svg.querySelectorAll<SVGPathElement>('.arcs path')], start = performance.now(), head = svg.closest('.head')
+  let later = 0
+  const step = () => {
+    const on = head ? head.classList.contains('on') : !document.querySelector('.head.on'); // the one in the head, or the one on the cover
+    let next = LOOP
+    arcs.forEach((a, i) => {
+      const n = i + 1, at = (performance.now() - start + SHIFT[n % 3 ? n % 2 ? 0 : 1 : 2]) % LOOP
+      const o = OFF.some(([from, to]) => at >= from * LOOP && at < to * LOOP) ? '.15' : ''
+      if (on && a.style.opacity !== o) a.style.opacity = o
+      for (const t of OFF.flat()) if (t * LOOP > at) next = Math.min(next, t * LOOP - at)
+    })
+    later = window.setTimeout(step, next + 1)
+  }
+  step()
+  return () => clearTimeout(later)
+}
+
 // the site title as an electric VTuber-style logo
-export const Title = ({ className }: { className?: string }) => (
-  <svg viewBox="-7 -1 231 57" className={`title ${className ?? ''}`} role="img" aria-label="Pikabinder" fill="none" strokeLinejoin="miter" strokeMiterlimit="3">
+export function Title({ className }: { className?: string }) {
+  const ref = useRef<SVGSVGElement>(null)
+  useEffect(() => { if (matchMedia('(pointer:coarse)').matches && !matchMedia('(prefers-reduced-motion:reduce)').matches) return flicker(ref.current!) }, [])
+  return (
+  <svg ref={ref} viewBox="-7 -1 231 57" className={`title ${className ?? ''}`} role="img" aria-label="Pikabinder" fill="none" strokeLinejoin="miter" strokeMiterlimit="3">
     <defs>
       <linearGradient id="title" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="44">
         <stop offset="0" stopColor="#ffc14d" /><stop offset=".5" stopColor="#ff5c7a" /><stop offset="1" stopColor="#c03bff" />
@@ -32,4 +58,5 @@ export const Title = ({ className }: { className?: string }) => (
       {ARCS.map(d => <path key={d} d={d} stroke="#19c8f5" strokeWidth="2.200" />)}
     </g>
   </svg>
-)
+  )
+}

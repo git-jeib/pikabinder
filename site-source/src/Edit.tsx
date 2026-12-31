@@ -71,14 +71,14 @@ function Copy({ show, fresh, busy, label, onDrop, children }: { show: boolean; f
 }
 
 export type At = { row: number; price?: boolean } // where I clicked
-type Row = { id: number; grade: Grade; typed: string | null; old?: string | null; was?: { item: Item; typed: string | null } } // typed: the price of a Near Mint one, what the condition takes off is next to it. was: how it's saved now. null: the market price is filled in, and it keeps following the market. old: the price was hidden when the form opened, it shows as dots until I type a new one
+type Row = { id: number; grade: Grade; typed: string | null; old?: string | null; was?: { item: Item; typed: string | null }; from?: { typed: string | null; money: Money } } // typed: the price of a Near Mint one, what the condition takes off is next to it. was: how it's saved now. null: the market price is filled in, and it keeps following the market. old: the price was hidden when the form opened, it shows as dots until I type a new one
 const number = (t: string | null) => { const c = (t ?? '').replace(/[\s,]/g, ''), n = Number(c); return !c ? null : n >= 0 && n < 1e9 ? Math.round(n * 100) / 100 : NaN }
 // only digits, commas and one point with two digits after it, also when something is pasted
 const digits = (t: string) => { const [a, ...b] = t.replace(/[^\d.,]/g, '').split('.'); return b.length ? `${a}.${b.join('').replace(/,/g, '').slice(0, 2)}` : a }
 const shown = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })
 
 // a row for every copy I have: its price and its condition. Only shown on my own devices
-export function Edit({ at, now, own: has, market, hidden, onSave, onClose }: { hidden?: boolean; market?: (g: Grade, m: Money) => number | null; at?: At; now?: Saved; own: boolean; onSave: (s: Saved) => Promise<string>; onClose: () => void }) {
+export function Edit({ at, now, own: has, market, convert, hidden, onSave, onClose }: { convert: (n: number, from: Money, to: Money) => number | null; hidden?: boolean; market?: (g: Grade, m: Money) => number | null; at?: At; now?: Saved; own: boolean; onSave: (s: Saved) => Promise<string>; onClose: () => void }) {
   const [own] = useState(has) // it stays the same while the form fades away after saving
   const [rows, setRows] = useState<Row[]>(() => (own && now?.items?.length ? now.items : [['NM', null] as Item]).map((item, id) => { const [grade, price] = item, typed = price == null ? null : shown(full(item)!); return { id, grade, typed, was: { item, typed }, ...(hidden && { old: typed }) } }))
   const [first] = useState(rows.length), next = useRef(first), [money, setMoney] = useState<Money>(now?.currency ?? last())
@@ -89,7 +89,21 @@ export function Edit({ at, now, own: has, market, hidden, onSave, onClose }: { h
     if (at?.price) row?.querySelector('input')?.select()
     else row?.querySelector<HTMLElement>('.grade .pick')?.focus({ focusVisible: true } as FocusOptions)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const change = (id: number, to: Partial<Row>) => { setWrong(''); setRows(rs => rs.map(r => r.id === id ? { ...r, ...to } : r)) }
+  // another currency: the prices are worked out again with the rates of today. from: what I typed myself, so going back gives exactly that again
+  const swap = (to: Money) => {
+    const next = rows.map((r): Row => {
+      const from = r.from ?? { typed: r.typed, money }, n = number(from.typed)
+      // a hidden price stays dots
+      const put = (typed: string | null): Row => ({ ...r, typed, ...(r.old !== undefined && r.old === r.typed && { old: typed }) })
+      if (from.money === to) return { ...put(from.typed), from: undefined }
+      if (!n) return r
+      const by = convert(n, from.money, to)
+      return by === null ? r : { ...put(shown(by)), from }
+    })
+    if (to !== money && rows.some((r, i) => number(r.typed) && next[i] === r)) return setWrong('No exchange rates yet. Try again in a moment.')
+    setWrong(''); setRows(next); setMoney(to)
+  }
+  const change = (id: number, to: Partial<Row>) => { setWrong(''); setRows(rs => rs.map(r => r.id === id ? { ...r, ...to, ...('typed' in to && { from: undefined }) } : r)) }
   const add = () => { setRows(rs => [...rs, { id: next.current++, grade: 'NM', typed: rs[0] && !hidden ? rs[0].typed : null, ...(hidden && { old: null }) }]); const t = performance.now(), down = () => { const l = form.current?.querySelector('.copies'); if (l) l.scrollTop = l.scrollHeight; if (performance.now() - t < 300) requestAnimationFrame(down) }; requestAnimationFrame(down) } // the new row opens, the list follows
   const send = async (s: Saved) => { setBusy(true); setWrong(''); const late = setTimeout(() => setSlow(true), 600), no = await onSave(s); clearTimeout(late); setSlow(false); if (!no) return onClose(); setBusy(false); setWrong(no) }
   // nothing changed yet: nothing to save. The currency only counts with a price
@@ -112,7 +126,7 @@ export function Edit({ at, now, own: has, market, hidden, onSave, onClose }: { h
           <Copy key={r.id} show={r.id === first - 1} fresh={r.id >= first} busy={busy} label={`#${i + 1}`} onDrop={own || rows.length > 1 ? () => setRows(rs => rs.filter(o => o.id !== r.id)) : undefined}>
             {rows.length > 1 && <span>#{i + 1}</span>}
             <div className="price">
-              {i ? <b>{money}</b> : <Pick label="Currency" value={money} all={MONEY} busy={busy} onPick={setMoney} />}
+              {i ? <b>{money}</b> : <Pick label="Currency" value={money} all={MONEY} busy={busy} onPick={swap} />}
               <input aria-label={`Price of #${i + 1}`} inputMode="decimal" autoComplete="off" placeholder={r.old !== undefined ? '•••' : 'Price'} value={r.old !== undefined && r.typed === r.old ? '' : r.typed ?? (n => n == null ? '' : shown(n))(market?.('NM', money))} onBeforeInput={e => { const d = (e.nativeEvent as InputEvent).data; if (d && !/[\d.,]/.test(d)) e.preventDefault() }} onChange={e => change(r.id, { typed: digits(e.target.value) || (r.old !== undefined ? r.old : '') })} />
               <div className="grade">{!hidden && cut(r.grade) > 0 && (r.typed === null ? market?.('NM', money) != null : !!number(r.typed)) && <i>−{cut(r.grade)}%</i>}<Pick label={`Condition of #${i + 1}`} value={r.grade} all={ALL} tips={GRADES} busy={busy} onPick={grade => change(r.id, { grade })} /></div>
             </div>

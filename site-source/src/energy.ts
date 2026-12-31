@@ -50,7 +50,8 @@ export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamer
   const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' })
   gl.autoClear = false
   gl.outputColorSpace = THREE.LinearSRGBColorSpace // the colors are added up on the screen as they are
-  const size = new THREE.Vector2(1, 1), front = new THREE.Scene(), glow = new THREE.Scene()
+  let ratio = 1
+  const full = new THREE.Vector2(1, 1), size = new THREE.Vector2(1, 1), front = new THREE.Scene(), glow = new THREE.Scene()
 
   const kind = (max: number, scene: THREE.Scene, shade: number, blendEquation: THREE.BlendingEquation): Kind => {
     const geo = new THREE.InstancedBufferGeometry(), data = {} as Kind['data']
@@ -269,7 +270,7 @@ export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamer
 
   return {
     // high and page: size of the binder; narrow: the opened cover on the left is outside the screen
-    size(w: number, h: number, high: number, page: number, narrow: boolean) { if (size.x !== w || size.y !== h) { size.set(w, h); gl.setSize(w, h) } U = high; wide = page; half = narrow; core.set(page / 2, 0, 26) },
+    size(w: number, h: number, high: number, page: number, narrow: boolean) { if (full.x !== w || full.y !== h) { full.set(w, h); size.copy(full).multiplyScalar(ratio); gl.setSize(w, h); gl.setViewport(0, 0, size.x, size.y) } U = high; wide = page; half = narrow; core.set(page / 2, 0, 26) },
     // draws every kind of light once, in a single dot nobody sees: the first time is slow, and else that would be while the binder opens
     warm() {
       if (frame) return
@@ -291,6 +292,8 @@ export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamer
     },
     // the binder just moved: draw now, else the light is one frame behind and the cards peek out next to it
     sync() { if (frame && opened) { cancelAnimationFrame(frame); draw(performance.now()) } },
+    // a slow phone draws it with less dots, it's soft light anyway
+    detail(k: number) { if (k !== ratio) { ratio = k; size.copy(full).multiplyScalar(k); gl.setViewport(0, 0, size.x, size.y) } },
     dark() { want = 0; if (power) wake() },
     burst() { want = 0; opened = performance.now(); waves = 0; wake() },
     stop() { blind.remove(); cancelAnimationFrame(frame); gl.dispose(); gl.forceContextLoss() },

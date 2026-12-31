@@ -107,7 +107,7 @@ function Share({ link, name, away }: { link: string; name: string; away: boolean
 
 // one card taken out of the binder: big, with its details. A click on it turns it over, a click next to it puts it back (id: its name, only for cards with a Pokémon back)
 // on my own devices it can be added or changed here (onSave)
-export function BigCard({ link, card, id, from, now, show, market, rise, onSave, onGone, hidden }: { link: string; hidden?: boolean; rise?: Rise | null; show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
+export function BigCard({ link, card, id, from, now, show, market, convert, rise, onSave, onGone, hidden }: { convert: (n: number, from: Money, to: Money) => number | null; link: string; hidden?: boolean; rise?: Rise | null; show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
   const [back, setBack] = useState(false), [edit, setEdit] = useState(false), [zoomed, setZoomed] = useState(false)
   const leave = useCallback(() => setBack(true), []), away = () => edit ? shut() : leave() // first only the form closes
   // the form needs room: the card and its details glide to their new place and size
@@ -151,7 +151,7 @@ export function BigCard({ link, card, id, from, now, show, market, rise, onSave,
           <div className={`facts ${edit ? 'editing' : ''} ${can && !edit ? 'opens' : ''}`} onClick={can && !edit ? e => { if ((e.target as HTMLElement).closest('.name, .kind, .worth')) open(e) } : undefined}>
             <div className="name"><Dialog.Title>{card.n}</Dialog.Title>{'\u2002'}<span className="set">{[(card.i?.[0] ?? card.s).replace(/Promos/, 'Promo'), card.i ? card.p!.split(' ').pop() : card.c].filter(Boolean).join(', ')}</span>{onSave && own && <button className="change" style={edit ? { visibility: 'hidden' } : undefined} aria-label={hidden ? 'Edit condition' : 'Edit condition and price'} title="Edit" onClick={open}><Ellipsis /></button>}<Share link={link} name={card.n} away={edit} /></div>
             <p className="kind"><span className={own ? 'ball' : 'ball not'} role="img" aria-label={own ? 'Caught' : 'Not caught yet'} title={own ? 'Caught' : 'Not caught yet'}><Pokeball /></span>{[CODE[card.i ? card.p!.split(' ')[0] : card.l], card.i?.[2] ?? version(card), card.i ? card.i[1] : card.r?.slice(0, 4)].filter(Boolean).map(t => <span key={t as string}>{t} </span>)}</p>
-            {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit hidden={hidden} market={market} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
+            {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit hidden={hidden} market={market} convert={convert} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
               {/* every condition I have, with what it's worth */}
               {(copies.length > 0 || price || (onSave && !own)) && (
                 <div className={`worth ${copies.length > 1 ? 'priced' : ''}`}>

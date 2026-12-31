@@ -36,6 +36,10 @@ export const cut = (u: string) => {
   return busy.get(u)!
 }
 
+// most pictures also come 360 dots wide. Where a card is shown smaller than that it looks the same, and it's a lot less to load and unpack.
+// real: how wide it's shown, in dots of the screen
+export const light = (u: string | undefined, real: number) => u && real <= 360 && u.startsWith('https://pokecottagecdn.com/') ? u.replace(/__large\.webp$/, '__thumb.webp') : u
+
 // the picture to show: undefined while it's being cut
 export function useCut(u?: string) {
   const [, again] = useState(0), ready = !u || !u.includes('#cut=') ? u : made.get(u)

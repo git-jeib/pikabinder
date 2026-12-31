@@ -43,6 +43,8 @@ export function useMarket(hidden: boolean) {
       money, ready: !!now && !hidden,
       setMoney: (m: Money) => { setMoney(m); write(SHOW, m) },
       market: (id: string, grade: Grade, m: Money) => { const n = hidden ? null : worth(id, [grade, null], null, m); return n == null ? null : round(n, m) },
+      // the same amount in another currency, null as long as there are no rates
+      convert: (n: number, from: Money, to: Money) => from === to ? n : now ? round(n / rate(from) * rate(to), to) : null,
       // the copy that counts the most, to sort by
       value: (id: string, items: Item[], from?: Money | null) => hidden ? null : items.reduce<number | null>((most, c) => { const n = worth(id, c, from, money); return n == null ? most : Math.max(most ?? 0, n) }, null),
       // how much the market price moved in the last week, both at the rates of today

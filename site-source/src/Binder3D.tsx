@@ -152,6 +152,10 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const shines = ['metal', 'halo'].map(name => { const e = svg('svg'); e.setAttribute('class', `layer shine ${name}`); e.append(svg('path'), svg('path'), svg('path')); return e })
     const rays = shines.flatMap(e => [...e.children])
     rays.forEach(p => p.setAttribute('pathLength', '100'))
+    // it takes 1.3 seconds, once every 5
+    const beam = () => { if (!document.hidden && host.classList.contains('sealed')) shines.forEach(e => { e.classList.add('run'); setTimeout(() => e.classList.remove('run'), 1350) }) }
+    let beams = 0
+    const firstBeam = window.setTimeout(() => { beam(); beams = window.setInterval(beam, 5000) }, 1000)
     const sky = document.createElement('canvas')
     let electric = null as ReturnType<typeof energy> | null
     sky.className = 'layer sky'
@@ -245,6 +249,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (k) strips[k - 1].g.add(g)
       const m = add(new THREE.BoxGeometry(1, 1, 1), black, 0, 0, 0, g), f = new CSS3DObject(els[2 + k]), b = new CSS3DObject(els[4 + cols - k])
       m.castShadow = false
+      m.visible = !lite // black on black, between its two sides. Without it the binder doesn't have to be drawn again while a page turns
       f.position.z = 1
       b.position.z = -1
       b.rotation.y = Math.PI
@@ -321,6 +326,8 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         camera.updateProjectionMatrix()
         css.setSize(W, H)
         gl?.setSize(W, H)
+        sharp = 0
+        electric?.detail(1)
         sun.position.set(-W * 0.35, H * 0.6, 1100)
         Object.assign(sun.shadow.camera, { left: -W * 0.7, right: W * 0.7, top: H * 0.7, bottom: -H * 0.7, near: 100, far: 3500 })
         sun.shadow.camera.updateProjectionMatrix()
@@ -328,7 +335,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       shift = [(width - W) / 2, up - H / 2]
       viewH = H
       for (const e of shines) { e.style.width = `${W}px`; e.style.height = `${H}px` }
-      for (const e of [css.domElement, gl?.domElement, ...shines, sky]) if (e) e.style.transform = `translate(${shift[0]}px,${shift[1]}px)`
+      lay()
 
       const sheetW = GUTTER + pw - INNER, sheetX = INNER + sheetW / 2
       boardW = GUTTER + pw + EDGE - SPINE
@@ -365,7 +372,8 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       draw()
     }
     let moved = true // the shadows have to be drawn again
-    const draw = () => { if (gl && moved) gl.shadowMap.needsUpdate = true; moved = false; gl?.render(scene, camera); css.render(scene, camera); if (fold === 1) follow() }
+    // only: just the pages moved, so the binder itself is still right as it's drawn
+    const draw = (only = false) => { if (!only) { if (gl && moved) gl.shadowMap.needsUpdate = true; moved = false; gl?.render(scene, camera) } css.render(scene, camera); if (fold === 1) follow() }
 
     // where a part of the zipper is on screen, counted from the top left of the stage
     let shift = [0, 0]
@@ -379,8 +387,10 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (!track) return
       const e = 0.5 - 0.5 * Math.cos(Math.PI * zip), [x, y] = spot(place(e))
       grip.style.transform = `translate(${x}px,${y}px)`
+      if (host.classList.contains('sealed')) { // else nobody sees the light
       const d = 'M' + Array.from({ length: 24 }, (_, i) => spot(TOP * 0.93 + (END - TOP * 0.93) * 0.75 * (i / 23)).map((n, k) => (n - shift[k]).toFixed(1)).join(' ')).join('L')
       rays.forEach(p => p.setAttribute('d', d))
+      }
       if (!lit || calm) return
       // electricity out of the open part, and the binder shakes as long as the slider moves
       const at = place(e), from = TOP * 0.45, n = Math.max(2, Math.round((at - from) * 42)), moved = Math.abs(at - wasAt), line = track
@@ -437,6 +447,19 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     // movement: only the zipper, the cover and the pages move. The binder itself can't be dragged and ignores the mouse
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
     let spin = 0, start = 0, frame = 0, jolt = 0
+    // a phone that can't keep up draws the binder with less dots, but only while it moves. Standing still it's always at its sharpest
+    const LESS = [1, 0.72, 0.5]
+    let level = 0, sharp = 0, was = 0, odd = false, drawn = false, late: number[] = []
+    const detail = (k: number) => { if (gl && k !== sharp) { sharp = k; gl.setViewport(0, 0, innerWidth * LESS[k], viewH * LESS[k]); electric?.detail(LESS[k]); lay() } }
+    // with less dots only the lower left part of the drawing is used, and that's stretched. A new size for the whole drawing would freeze it for a moment
+    function lay() { for (const e of [css.domElement, gl?.domElement, ...shines, sky]) if (e) { const k = e === sky || e === gl?.domElement ? LESS[sharp] : 1; e.style.transformOrigin = '0 100%'; e.style.transform = `translate(${shift[0]}px,${shift[1]}px)${k < 1 ? ` scale(${1 / k})` : ''}` } }
+    const keepUp = (t: number, busy: boolean) => {
+      if (!busy) { was = 0; late = []; return detail(0) }
+      if (was) late.push(t - was)
+      was = t
+      if (late.length > 2) { const mid = late.sort((a, b) => a - b)[1]; late = []; if (lite && mid > 24) level = Math.min(2, Math.max(level + 1, mid > 48 ? 2 : 1)) }
+      detail(level)
+    }
     const tick = (t: number) => {
       frame = 0
       let busy = false
@@ -488,7 +511,11 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (jolt || shake) moved = true
       binder.rotation.set(TILT + Math.abs(jolt) * 0.5 + SHOW.x * turned, jolt + SHOW.y * turned + (Math.random() - 0.5) * 0.02 * shake, (Math.random() - 0.5) * 0.014 * shake)
       if (shake) { shake = shake < 0.04 ? 0 : shake * 0.86; busy = true }
-      draw()
+      const only = lite && !!spin && !jolt && !shake && fold === foldTo && zip === zipTo && drawn
+      if (!only) keepUp(t, busy)
+      // too slow: the shadows only follow every second picture
+      if (level && busy && moved && (odd = !odd)) { moved = false; draw(); moved = true } else draw(only)
+      drawn = !busy || only
       if (busy) wake()
       electric?.sync()
     }
@@ -572,6 +599,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     }, 500)
     return () => {
       clearTimeout(early)
+      clearTimeout(firstBeam); clearInterval(beams)
       cancelAnimationFrame(frame)
       clearTimeout(later)
       electric?.stop()

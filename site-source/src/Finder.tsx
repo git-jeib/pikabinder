@@ -4,7 +4,7 @@ import { Dialog } from 'radix-ui'
 import { Search, X } from 'lucide-react'
 import { choice, Filters, MOVES, SHORT } from './Drill'
 import { GRADES, type Grade } from './saved'
-import { useCut } from './cut'
+import { light, useCut } from './cut'
 import { Pokeball } from './Pokeball'
 import { eraIn, ERAS } from './era'
 import { symbolOf } from './symbols'
@@ -15,8 +15,8 @@ export type Found = { b: string; l: string; n: string; s: string; c: string; v: 
 const MOST = 60 // so many rows at first, and again so many near the end of the list
 
 function Thumb({ u }: { u?: string }) {
-  const [broken, setBroken] = useState(false), src = useCut(u)
-  return <span className="thumb">{src && !broken && <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(true)} />}</span>
+  const [broken, setBroken] = useState(false), [whole, setWhole] = useState(false), full = useCut(u), src = whole ? full : light(full, 60 * devicePixelRatio)
+  return <span className="thumb">{src && !broken && <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => src === full ? setBroken(true) : setWhole(true)} />}</span>
 }
 
 function Stamp({ set, lang }: { set: string; lang?: string }) {

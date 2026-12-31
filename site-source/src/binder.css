@@ -21,11 +21,12 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 @media (prefers-reduced-motion:reduce){.astro{animation:none;transform:translate(-10%,-10%) rotate(-12deg) scale(.45)}.reel.on,.reel.on>div,.reel.on canvas{animation:none}}
 /* electric title: soft glow, and the arcs flicker now and then */
 .title{overflow:visible;filter:drop-shadow(0 0 3px #19c8f580)}
+.head .title{will-change:transform}
 .arcs path{animation:zap 3.6s infinite}
 .arcs path:nth-child(2n){animation-delay:-1.3s}.arcs path:nth-child(3n){animation-delay:-2.4s}
 @keyframes zap{0%,86%,92%,100%{opacity:1}89%,95%{opacity:.15}}
-/* phones and tablets: it jumps between on and off, so it's only drawn when it changes */
-@media (pointer:coarse){.arcs path{animation-timing-function:step-end}}
+/* phones and tablets: it jumps between on and off, see Title.tsx */
+@media (pointer:coarse){.arcs path{animation:none}}
 @media (prefers-reduced-motion:reduce){.arcs path{animation:none}}
 /* the bar slides in from the top when the binder opens, and out again when it closes. One row: the logo and the menu left, the other buttons right */
 .head{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:16px;width:100%;height:86px;margin-top:auto;padding:12px 24px 32px;pointer-events:none;text-shadow:0 1px 3px #0008;position:relative;z-index:2}
@@ -139,6 +140,8 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 @keyframes appear{from{opacity:0}}
 /* one card, taken out of its sleeve: big in front of the dark binder. It gets dark when the card has left the sleeve */
 .dark{position:fixed;inset:0;z-index:60;background:#04061af0;animation:appear .4s .32s ease-out both}
+/* nobody sees the astronaut behind it, so it waits */
+body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!important}
 .dark.gone{animation:none;opacity:0;transition:opacity .34s ease-in}
 .taken{position:fixed;inset:0;z-index:61;display:flex;align-items:center;justify-content:center;gap:clamp(32px,4.5vw,72px);padding:24px;outline:0;color:#fff;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
 /* the form needs room, so while it's open (edits) the card is smaller and moves aside */
@@ -154,7 +157,9 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .turn{transform-style:preserve-3d;transition:transform .72s cubic-bezier(.35,.05,.2,1)}.turn.over{transform:rotateY(180deg)}.gone .turn{transition-duration:.34s}
 .flips{cursor:pointer;outline:0}.flips:focus-visible .face{outline:2px solid #8fe3ff;outline-offset:4px}
 .face{backface-visibility:hidden}.rearface{transform:translateZ(-4px) rotateY(180deg);background:#17356f}.rearface:has(img){background:none}.rearface canvas{display:block;width:100%;height:100%}
-.under{inset:3%;transform:translateZ(-30px) translate(calc(var(--x)*-14px),calc(16px + var(--y)*-12px));background:#000;opacity:.75;filter:blur(24px)}
+.under{inset:3%;transform:translateZ(-30px) translate(calc(var(--x)*-14px),calc(16px + var(--y)*-12px));opacity:.75;will-change:transform}
+/* the blur is on the inside, so it's made once and then only moved */
+.under::before{content:"";position:absolute;inset:0;border-radius:inherit;background:#000;filter:blur(24px)}
 /* the turning card would cut through its shadow, so the shadow is away until it lies flat again */
 .under{animation:lie .72s linear}.solid:has(.over) .under{animation-name:lies}.gone .under{animation-duration:.34s}
 @keyframes lie{0%{opacity:.75}5%,82%{opacity:0}}@keyframes lies{0%{opacity:.75}5%,82%{opacity:0}}
@@ -162,13 +167,16 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .edge{background:#cfcabd;transform:translateZ(-3px)}.edge+.edge{background:#e9e5da;transform:translateZ(-2px)}.edge+.edge+.edge{background:#bdb8ab;transform:translateZ(-1px)}
 .face{overflow:hidden;isolation:isolate}.face img{display:block;width:100%;height:100%}
 .card .face::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff38,inset 0 -1px 2px #0005}
-.gloss{background:radial-gradient(circle at calc(50% + var(--x)*46%) calc(34% + var(--y)*46%),#ffffff80,#ffffff24 28%,#fff0 56%),linear-gradient(calc(115deg + var(--x)*14deg),#fff0 calc(30% + var(--x)*34%),#ffffff2b calc(42% + var(--x)*34%),#fff0 calc(54% + var(--x)*34%));mix-blend-mode:soft-light;opacity:.7}
-.foil{background:repeating-linear-gradient(calc(118deg + var(--y)*8deg),#ff5f8a 0,#ffd75e 9%,#7dff9b 18%,#5fd9ff 27%,#a98bff 36%,#ff5f8a 45%);background-size:220% 220%;background-position:calc(50% + var(--x)*46%) calc(50% + var(--y)*46%);mix-blend-mode:soft-light;opacity:calc(.22 + var(--tilt)*.4)}
+/* the light and the rainbows are drawn in gloss.ts */
+.gloss{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:soft-light;opacity:.7}
+.foil{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:soft-light;opacity:calc(.22 + var(--tilt)*.4)}
 /* reverse holo: everything shines, only the picture doesn't */
 .none{position:absolute;width:0;height:0}
-.etch{position:absolute;inset:0;mix-blend-mode:color-dodge;opacity:calc(.5 + var(--tilt)*.5)}.etch img{filter:url(#fine)}
-.etch i{position:absolute;inset:0;mix-blend-mode:multiply;background:radial-gradient(circle at calc(50% + var(--x)*50%) calc(42% + var(--y)*50%),#fff0 12%,#000c 78%),repeating-linear-gradient(calc(118deg + var(--y)*8deg),#ff9db6 0,#ffe9a3 9%,#b4ffc6 18%,#a3e8ff 27%,#cfbfff 36%,#ff9db6 45%);background-size:100% 100%,220% 220%;background-position:0 0,calc(50% + var(--x)*46%) calc(50% + var(--y)*46%)}
-.print{position:absolute;inset:0;mix-blend-mode:color-dodge}.print .foil{position:absolute;inset:0;mix-blend-mode:normal;opacity:calc(.24 + var(--tilt)*.3)}
+.etch{position:absolute;inset:0;mix-blend-mode:color-dodge;opacity:calc(.5 + var(--tilt)*.5)}.etch>b{position:absolute;inset:0}.etch img{filter:url(#fine)}
+/* the texture is made once, and again in sharp when u zoom in */
+.taken:not(.zoomed) .etch>b{will-change:transform}
+.etch .pale{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:multiply}
+.print{position:absolute;inset:0;mix-blend-mode:color-dodge}.print>b{position:absolute;inset:0}.print .foil{mix-blend-mode:normal;opacity:calc(.24 + var(--tilt)*.3)}
 .foil.around,.print.around,.etch.around,.holo.around{clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,8% 11%,92% 11%,92% 52%,8% 52%,8% 11%)}
 .edits .bigcard{width:min(76vh*63/88,430px,44vw)}
 /* the holo of cards whose real pattern is known */
@@ -316,14 +324,16 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .sealed .shine{visibility:visible}
 /* --l = how long this part of the light is (the zipper is 100), all parts share one middle so the ends fade out */
 .metal{mix-blend-mode:color-dodge}.halo{mix-blend-mode:screen}
-.shine path{fill:none;stroke:#fff;stroke-linecap:round;stroke-width:var(--t);stroke-dasharray:calc(var(--l)*1px) 400px;stroke-dashoffset:calc((var(--l)*.5 + 20)*1px);filter:blur(var(--f));animation:shine 5s 1s cubic-bezier(.45,.05,.5,.95) infinite}
+.shine path{fill:none;stroke:#fff;stroke-linecap:round;stroke-width:var(--t);stroke-dasharray:calc(var(--l)*1px) 400px;stroke-dashoffset:calc((var(--l)*.5 + 20)*1px);filter:blur(var(--f));}
+/* .run: only while the light is on its way, see Binder3D.tsx. The rest of the 5 seconds nothing has to be drawn */
+.run path{animation:shine 1.3s cubic-bezier(.45,.05,.5,.95) both}
 .metal path:nth-child(1){--l:26;--t:11px;--f:4px;opacity:.45}
 .metal path:nth-child(2){--l:14;--t:11px;--f:3px;opacity:.7}
 .metal path:nth-child(3){--l:6;--t:10px;--f:2px}
 .halo path:nth-child(1){--l:16;--t:16px;--f:9px;stroke:#ffe6a0;opacity:.3}
 .halo path:nth-child(2){--l:6;--t:6px;--f:4px;opacity:.55}
 .halo path:nth-child(3){--l:1.5;--t:3px;--f:1.5px;opacity:.95}
-@keyframes shine{0%{stroke-dashoffset:calc((var(--l)*.5 + 20)*1px)}26%,100%{stroke-dashoffset:calc((var(--l)*.5 - 120)*1px)}}
+@keyframes shine{0%{stroke-dashoffset:calc((var(--l)*.5 + 20)*1px)}to{stroke-dashoffset:calc((var(--l)*.5 - 120)*1px)}}
 /* phones and tablets: only the soft light, without mixing its color with everything below */
 .lite .metal{display:none}.lite .halo{mix-blend-mode:normal}.lite .halo path:nth-child(3){filter:none}
 .pulling .shine{visibility:hidden}
