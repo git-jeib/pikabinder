@@ -529,7 +529,7 @@ export default function App() {
   )
 
   return (
-    <main className={`desk ${folded ? '' : 'open'} ${aside ? 'aside' : ''} ${finding ? 'seeking' : ''} flex min-h-svh flex-col overflow-clip`} onPointerDown={e => { press.current = e.currentTarget.contains(e.target as Node) ? [e.clientX, e.clientY] : null }} onClick={flip}>
+    <main className={`desk ${folded ? '' : 'open'} ${aside ? 'aside' : ''} ${finding ? 'seeking' : ''} ${graph || ghost ? 'charted' : ''} flex min-h-svh flex-col overflow-clip`} onPointerDown={e => { press.current = e.currentTarget.contains(e.target as Node) ? [e.clientX, e.clientY] : null }} onClick={flip}>
         <Space w={wide} h={tall} />
         {/* slides in when the binder opens */}
         <div className={`head ${phone ? 'rows' : touch ? '' : 'near'} ${folded ? '' : 'on'}`} style={touch ? undefined : { height: HEAD, width: Math.max(580, Math.min(width - 48, half * 2 * (1 + spread))) }} inert={folded}>

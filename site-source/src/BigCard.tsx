@@ -146,16 +146,21 @@ export function BigCard({ liked, likes, onLike, link, card, id, from, now, show,
   const openAt = (where?: At) => (e: React.MouseEvent) => { e.stopPropagation(); setAt(where); change(true) }, open = openAt(), can = !!onSave && !!own
   // the tap that closes a menu does only that: it doesn't also close the form or turn the card
   const closing = useRef(false)
+  // the astronaut waits: nobody sees it behind the card. As a class, since body:has() in the css made the browser check the whole page at every change
+  useEffect(() => { const s = document.querySelector('.space'); s?.classList.add('hushed'); return () => s?.classList.remove('hushed') }, [])
+  // phones: a lighter kind of window. The full one locks scrolling and focus, and for that the browser goes over the whole page. There's nothing to scroll, and the card fills the screen
+  const [finger] = useState(() => matchMedia('(pointer:coarse)').matches)
+  useEffect(() => { if (!finger) return; const d = document.querySelector('.desk'); d?.setAttribute('aria-hidden', 'true'); return () => d?.removeAttribute('aria-hidden') }, [finger])
   useEffect(() => {
     const down = () => { closing.current = !!document.querySelector('.menu[data-state=open]') }
     addEventListener('pointerdown', down, true)
     return () => removeEventListener('pointerdown', down, true)
   }, [])
   return (
-    <Dialog.Root open onOpenChange={away}>
+    <Dialog.Root open modal={!finger} onOpenChange={away}>
       <Dialog.Portal>
-        <Dialog.Overlay className={`dark ${back ? 'gone' : ''}`} />
-        <Dialog.Content ref={box} className={`taken ${edit ? 'edits ' : ''}${back ? 'gone' : zoomed ? 'zoomed' : ''}`} aria-describedby={undefined} onClick={away} onClickCapture={e => { if (closing.current && e.detail && e.currentTarget.contains(e.target as Node)) e.stopPropagation() }} onInteractOutside={e => e.preventDefault() /* it fills the screen: only a tap that closes a menu lands outside */} onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }) }}>
+        {finger ? <div className={`dark ${back ? 'gone' : ''}`} /> : <Dialog.Overlay className={`dark ${back ? 'gone' : ''}`} />}
+        <Dialog.Content ref={box} className={`taken ${edit ? 'edits ' : ''}${back ? 'gone' : zoomed ? 'zoomed' : ''}`} aria-describedby={undefined} onClick={away} onClickCapture={e => { if (closing.current && e.detail && e.currentTarget.contains(e.target as Node)) e.stopPropagation() }} onInteractOutside={e => e.preventDefault() /* it fills the screen: only a tap that closes a menu lands outside */} onOpenAutoFocus={e => { e.preventDefault(); const el = e.currentTarget as HTMLElement, go = () => { if (el.isConnected && !el.contains(document.activeElement)) el.focus({ preventScroll: true }) }; if (matchMedia('(pointer:coarse)').matches) setTimeout(go, 900); else go() /* on a phone after the flight: it makes the browser measure the whole page */ }}>
           <Flight card={card} id={id} grade={copies[0]?.[0]} from={from} back={back} onZoom={setZoomed} onSwipe={leave} onGone={onGone} />
           {/* on my own devices a click on any of the text opens the form */}
           <div className={`facts ${edit ? 'editing' : ''} ${can && !edit ? 'opens' : ''}`} onClick={can && !edit ? e => { if ((e.target as HTMLElement).closest('.name, .kind, .worth')) open(e) } : undefined}>

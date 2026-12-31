@@ -23,7 +23,7 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 /* slow phones: Pikachu stays in one place as a small looping picture, and no blur that has to be made again for every picture of the screen */
 .slow .astro{animation:none;transform:translate(62vw,3vh) rotate(-12deg) scale(.42);transform-origin:0 0}
 .slow .stars{filter:none}
-.slow body:has(.taken) .astro{visibility:hidden}
+.slow .space.hushed .astro{visibility:hidden}
 .slow .area{will-change:transform}
 .slow .under{display:none}
 
@@ -163,7 +163,7 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 /* one card, taken out of its sleeve: big in front of the dark binder. It gets dark when the card has left the sleeve */
 .dark{position:fixed;inset:0;z-index:60;background:#04061af0;animation:appear .3s .16s ease-out both}
 /* nobody sees the astronaut behind it, so it waits */
-body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!important}
+.space.hushed .astro,.space.hushed .astro *{animation-play-state:paused!important}
 .dark.gone{animation:none;opacity:0;transition:opacity .34s ease-in}
 .taken{position:fixed;inset:0;z-index:61;display:flex;align-items:center;justify-content:center;gap:clamp(32px,4.5vw,72px);padding:24px;outline:0;color:#fff;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
 /* the form needs room, so while it's open (edits) the card is smaller and moves aside */
@@ -421,7 +421,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .acts .plusone{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px 0 11px;border-radius:10px;font-size:14px;font-weight:400;box-shadow:inset 0 0 0 1px #ffffff2e;transition:background-color var(--hover)}.acts .plusone:hover{background:#ffffff14}.acts .plusone svg{width:17px;height:17px;stroke-width:1.6}
 @media (min-width:700px){.ask button:not(.filters){display:none}.ask{padding-right:8px}}
 .many{transition:background-color var(--hover),opacity var(--hover)}.many:disabled{opacity:.3;cursor:default;background:#0b1230b8}
-.desk:has(.sum),.desk:has(.sum) *{touch-action:none}
+.desk.charted,.desk.charted *{touch-action:none}
 /* with a mouse: the x to remove a copy has its own place, right of the field */@media (hover:hover){.edit:has(.drop){max-width:332px}.edit:has(.drop) .do{margin-right:36px}.edit .drop{flex:none}}
 .edit .pick span{width:auto;color:inherit}
 
