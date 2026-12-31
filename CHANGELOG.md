@@ -21,7 +21,9 @@
 - The Chinese 25th anniversary Pikachu 001/028 has its own place now, and all the 25th full art ones are next to the Base Set Pikachu. The English Celebrations 005/025 shows its own card again.
 - More holos look like their own kind: soft moving colors on Sword & Shield cards, raised lines like a fingerprint on the VMAX cards, thin stripes inside the art of the Pokémon GO holo, blocks behind Pikachu and on the border of the McDonald's cards, bubbles and star dots on the Holiday Calendar 2023 Pikachu and a mirror on the Paldea Evolved reverse. They run smoother too.
 - Prices for the two 30th Celebration Classic Collection cards.
-- The search knows the nicknames of cards, like Burgerchu, Treekachu, Chonkachu and Van Gogh.
+- The search knows the nicknames of cards, like Burgerchu, Treekachu, Chonkachu and Van Gogh. "Cosplay" shows every Pikachu that is dressed up. Tag team, delta, tera, city, alt art, full art and secret rare work too.
+- Every card has its own link, like #burgerchu. Open a card and press the link button to share it: it opens the binder right at that card.
+- Search by artist, like Arita or Himeno, and by kind of holo: holo, rev holo, non-holo, cosmos or galaxy, cracked ice, mirror, Master Ball and more.
 - Sort by price, highest or lowest first, or by performers: the cards that went up the most since last week. And show only one condition: in the menu of the binder and in the search.
 - An arrow and the change since last week next to the price of an opened card.
 - The holo of more cards: sparkle dust all over the 30th Celebration Classic Collection, the most in the art and on the border, a moving sheen with stars in three shapes on the Prismatic Evolutions Pikachu ex 028/131, pillars of light on other new ex and art cards, a flat mirror or bubbles on the newer reverse holos.

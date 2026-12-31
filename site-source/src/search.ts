@@ -7,7 +7,7 @@ const zeros = (s: string) => s.replace(/(^|[^0-9])0+(?=\d)/g, '$1')
 const split = (s: string) => clean(s).split(/[^\p{L}\p{N}/&-]+/u).map(zeros).filter(w => /[\p{L}\p{N}]/u.test(w))
 // "sv2a" and "240/s-p" can be found by their parts too
 const words = (s: string) => split(s).flatMap(w => [w, w.replace(/-/g, ''), ...w.split(/[/&-]/), ...(w.match(/^([a-z]+)0*(\d+)$/)?.slice(1) ?? [])]).filter(Boolean)
-const SAME: Record<string, string> = { first: '1st', ed: 'edition', holographic: 'holo', promos: 'promo', owned: 'caught', have: 'caught', wotc: 'vintage', middle: 'mid' }
+const SAME: Record<string, string> = { first: '1st', ed: 'edition', holographic: 'holo', holos: 'holo', foil: 'holo', foils: 'holo', rev: 'reverse', revs: 'reverse', reverses: 'reverse', promos: 'promo', owned: 'caught', have: 'caught', wotc: 'vintage', middle: 'mid' }
 
 // how many letters are wrong, missing, extra or swapped; also fine if only the start of the word was typed
 function typos(a: string, b: string, max: number) {
@@ -32,7 +32,7 @@ export function searcher<T>(cards: T[], text: (c: T) => string, title: (c: T) =>
     // another Pokémon: only cards that really name it, no lookalikes
     if (POKEMON.has(q)) return { q, joined: false, hit: new Set(all.filter(w => w === q)) }
     let hit: string[] = []
-    if (q.length < 4 || /^\d+$/.test(q)) hit = all.filter(w => w === q)
+    if (q.length < 4 || q === 'holo' || q === 'tera' /* not the Holon and Terastal sets */ || /^\d+$/.test(q)) hit = all.filter(w => w === q)
     if (!hit.length) hit = all.filter(w => w.startsWith(q))
     if (!hit.length && q.length > 2) hit = all.filter(w => w.includes(q))
     const joined = !hit.length && q.length > 3 && [...index.values()].some(x => x.joined.includes(q))
@@ -43,7 +43,7 @@ export function searcher<T>(cards: T[], text: (c: T) => string, title: (c: T) =>
     return { q, joined, hit: new Set(hit) }
   }
   return (query: string) => {
-    const parts = split(query).map(w => find(SAME[w] ?? w))
+    const parts = split(query.replace(/^\s*(city|cities)(\s+pika\w*)?\s*$/i, 'citypika').replace(/\bterr?a[a-z]*(is|iz)e?d?\b/gi, 'tera').replace(/\bnon[- ]?(holo|foil)s?\b/gi, 'nonholo').replace(/\brev(erse)?[- ]?(holo|foil)s?\b/gi, 'reverse holo')).map(w => find(SAME[w] ?? w))
     return (c: T) => { const x = index.get(c)!; return parts.every(p => p.joined ? x.joined.includes(p.q) : [...p.hit].some(w => x.words.has(w))) }
   }
 }

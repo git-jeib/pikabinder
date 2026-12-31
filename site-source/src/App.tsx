@@ -6,7 +6,7 @@ import { ChevronDown, CircleDashed, Copy, Search, Zap } from 'lucide-react'
 import { Space } from './Space'
 import { searcher, isOther } from './search'
 import { eraIn, eraOf } from './era'
-import { nickOf } from './nick'
+import { foilOf, nickOf } from './nick'
 import cardBack from './back.jpg'
 import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, FOLD_MS, unzipMs } from './Binder3D'
 import { Cover } from './Cover'
@@ -22,6 +22,7 @@ import { Connect } from './Connect'
 import { cut, useCut } from './cut'
 import { useMarket } from './market'
 import { Worth } from './Worth'
+import { linked, linkOf } from './link'
 import raw from './data.json'
 import sticker from './sticker.png'
 
@@ -32,6 +33,10 @@ const CARDS = raw as Card[]
 const PLACE = new WeakMap(CARDS.map((c, i) => [c, i]))
 const idOf = (c: Card) => [c.b, c.l, c.n, c.s, c.c, c.v].join('|') // its name in the online list
 const IDS = CARDS.map(idOf)
+// the card in the address when the site was opened
+const FIRST = linked(CARDS, location.hash)
+// the list of the menu where a card is always in, also when I don't have it
+const homeOf = (i: number) => CARDS[i].b === 'Dupes' ? 'dupes' : CARDS[i].b === 'Miscellaneous' ? 'other' : 'all'
 // the cards with what I added on the site; cards without a change stay the same object, so nothing is drawn again for them
 const made = new Map<string, Card>()
 const withSaved = (saved: Map<string, Saved>) => saved.size ? CARDS.map((c, i) => {
@@ -42,7 +47,7 @@ const withSaved = (saved: Map<string, Saved>) => saved.size ? CARDS.map((c, i) =
   return made.get(key)!
 }) : CARDS
 // what the search looks through
-const matcherOf = (cards: Card[]) => searcher(cards, c => [c.n, nickOf(c), c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.i?.join(' '), c.f, c.e && '1st edition', c.q && 'unlimited', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing', { Vintage: 'vintage era', 'Mid era': 'mid era mid-era', Modern: 'modern era', none: '' }[eraOf(c) ?? 'none']].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
+const matcherOf = (cards: Card[]) => searcher(cards, c => [c.n, nickOf(c), c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.i?.join(' '), foilOf(c), c.a !== 'none' && c.a, c.e && '1st edition', c.q && 'unlimited', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing', { Vintage: 'vintage era', 'Mid era': 'mid era mid-era', Modern: 'modern era', none: '' }[eraOf(c) ?? 'none']].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
 
 // a flat pointing hand for the tips, the gaps between the fingers are cut out
 const Hand = () => (
@@ -170,14 +175,14 @@ export default function App() {
     return list.sort((a, b) => { const x = worth.get(a) ?? null, y = worth.get(b) ?? null; return x === null || y === null ? +(x === null) - +(y === null) : (x - y) * way })
   }
   const matcher = useMemo(() => { let m: ReturnType<typeof matcherOf> | undefined; return (q: string) => (m ??= matcherOf(cards))(q) }, [cards])
-  const [view, setView] = useState('caught')
+  const [view, setView] = useState(FIRST < 0 ? 'caught' : homeOf(FIRST))
   const [lang, setLang] = useState('All')
   const [grade, setGrade] = useState<Grade | typeof WORN>(WORN), [order, setOrder] = useState<Sort>(PLAIN), priced = market.ready && !hidden, sort = priced ? order : PLAIN
   const [at, setAt] = useState(0)
   const [turn, setTurn] = useState<{ from: number; d: number } | null>(null)
-  const [shut, setShut] = useState(true) // the binder is closed, also when the site opens
+  const [shut, setShut] = useState(FIRST < 0) // the binder is closed, also when the site opens. Only a link to a card goes straight to its page
   // to open: the zip runs around first, then the cover folds back. To close: the other way around
-  const [folded, setFolded] = useState(true), [zipped, setZipped] = useState(true)
+  const [folded, setFolded] = useState(FIRST < 0), [zipped, setZipped] = useState(FIRST < 0)
   const zipLeft = useRef(1) // how much is still zipped when it's opened by hand
   useEffect(() => {
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = (f: () => void, ms: number) => { const t = setTimeout(f, calm ? 0 : ms); return () => clearTimeout(t) }
@@ -256,6 +261,31 @@ export default function App() {
   // the card that's taken out of the binder, and its pocket
   const [out, setOut] = useState<{ i: number; from: HTMLElement } | null>(null)
   const take = (el: HTMLElement) => { setOut({ i: +el.dataset.card!, from: el }) }
+  // a link to a card: turn to its page and take it out there
+  const [goal, setGoal] = useState(FIRST)
+  useEffect(() => {
+    const h = () => { const i = linked(CARDS, location.hash); if (i < 0) return; setOut(null); leave(); setTurn(null); setView(homeOf(i)); setLang('All'); setGrade(WORN); setOrder(PLAIN); setShut(false); setGoal(i) }
+    addEventListener('hashchange', h)
+    return () => removeEventListener('hashchange', h)
+  }, [leave])
+  useEffect(() => {
+    if (goal < 0 || folded) return
+    const page = pages.findIndex(l => l.some(c => nth.get(c) === goal))
+    if (page < 0) return
+    setAt(page)
+    // its page has to be there first
+    let tries = 0
+    const t = setInterval(() => {
+      const el = area.current?.querySelector<HTMLElement>(`:is(.sheet.left,.sheet.right) .pocket[data-card="${goal}"]`), img = el?.querySelector('img')
+      if (++tries < 60 && (!el || (img && !(img.complete && img.naturalWidth)))) return
+      clearInterval(t); setGoal(-1)
+      if (el) take(el)
+    }, 50)
+    return () => clearInterval(t)
+  }, [goal, folded, pages, nth])
+  // the address always has the link of the card that's out
+  const link = useMemo(() => out ? `#${linkOf(CARDS, CARDS[out.i])}` : '', [out])
+  useEffect(() => { if (goal < 0 && location.hash !== link) history.replaceState(null, '', location.pathname + location.search + link) }, [link, goal])
   const [swap, setSwap] = useState(0) // counts up with every other view or language: the new cards ease in
   const pick = (f: () => void) => { f(); setFinding(false); setShut(false); setAt(0); setTurn(null); setSwap(n => n + 1) }
   const [easing, setEasing] = useState(false)
@@ -496,7 +526,7 @@ export default function App() {
         <Finder views={SEARCHED} touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || real(c).l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => real(c).s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} priced={priced} find={(q, own, lang, set, grade, sort) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => (own === 'dupes' ? c.b === 'Dupes' : own === 'other' ? c.b === 'Miscellaneous' : c.b !== 'Dupes' && (own === 'all' || (own === 'caught') === !!(c.h || c.p))) && (!lang || real(c).l === lang) && (!set || real(c).s === set) && (!grade || inState(c, grade)) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return sort === PLAIN ? hits.sort((a, b) => same(b) - same(a)) : byPrice(hits, sort) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
         {invited && <Connect onDone={check} />}
         {(graph || ghost) && points.length > 0 && <Worth veiled={hidden} onVeil={mine ? () => hide(!hidden) : undefined} out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
-        {out && <BigCard rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
+        {out && <BigCard link={location.origin + location.pathname + link} rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
         <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }}>
           {/* phones: the menu and the search below the binder, close to the thumb */}
           {phone && <div className={`tray ${folded ? '' : 'on'}`} style={{ top: -over, height: FOOT }} inert={folded}>{worth}{menu}{search}</div>}
