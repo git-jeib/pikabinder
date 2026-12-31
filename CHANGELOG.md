@@ -11,7 +11,7 @@
 - Total value of the collection at the top, with a graph for 1M, 3M, 6M, 1Y and all time, in PHP, USD, EUR or JPY.
 - The menu filters the graph by kind of card and language.
 - The graph has a grid, prices on the side and a checked fill. Point at it to see the date and amount.
-- The graph shows real market prices from before the site existed, one point per week or per day.
+- The graph shows real market prices from before the site existed, one point per day for the last 3 months, one per week before that.
 - Search filters: all, caught or missing, language and set.
 - Search understands eras: vintage, mid era and modern.
 - Set symbols next to the set names in the search. Not every set has one.

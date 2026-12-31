@@ -110,8 +110,8 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
     return () => removeEventListener('keydown', k)
   }, [onClose])
   const [, months, words] = RANGES[range], last = points.at(-1)!, begin = months ? back(last.day, months) : ''
-  // months go by day, a year and longer by week: where it starts, the last day of each week, and today
-  const long = !months || months > 6
+  // up to 3 months go by day, longer by week: where it starts, the last day of each week, and today
+  const long = !months || months > 3
   const seen = useMemo(() => points.filter(p => p.day >= begin).filter((p, i, all) => !long || !i || i === all.length - 1 || week(p.day) !== week(all[i + 1].day)), [points, begin, long]), first = seen[0], many = seen.length > 1 && !veiled
   const { xy, lines, left } = useMemo(() => {
     const v = seen.map(p => p.value), low = Math.min(...v), high = Math.max(...v), a = at(seen[0].day), all = at(seen.at(-1)!.day) - a
