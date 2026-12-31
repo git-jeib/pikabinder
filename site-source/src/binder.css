@@ -376,9 +376,10 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .halo path:nth-child(2){--l:6;--t:6px;--f:4px;opacity:.55}
 .halo path:nth-child(3){--l:1.5;--t:3px;--f:1.5px;opacity:.95}
 @keyframes shine{0%{stroke-dashoffset:calc((var(--l)*.5 + 20)*1px)}to{stroke-dashoffset:calc((var(--l)*.5 - 120)*1px)}}
-/* phones and tablets: only the soft light, without mixing its color with everything below */
-.lite .metal{display:none}.lite .halo{mix-blend-mode:normal}.lite .halo path:nth-child(3){filter:none}
-.pulling .shine{visibility:hidden}
+/* phones and tablets: only the soft light, as one small picture that moves (see pass in Binder3D.tsx) */
+.glint{position:absolute;z-index:2;left:-20px;top:-70px;width:40px;height:140px;pointer-events:none;visibility:hidden;opacity:.003;will-change:transform,opacity;background:radial-gradient(closest-side,#fff,#fffc 45%,#fff0) 50% 50%/6px 20px no-repeat,radial-gradient(closest-side,#ffffff8c,#ffffff40 50%,#fff0) 50% 50%/16px 60px no-repeat,radial-gradient(closest-side,#ffe6a04d,#ffe6a01f 55%,#ffe6a000) 50% 50%/40px 140px no-repeat}
+.sealed .glint{visibility:visible}
+.pulling :is(.shine,.glint){visibility:hidden}
 .grip{position:absolute;z-index:3;left:-30px;top:-22px;width:60px;height:76px;border-radius:20px;cursor:grab;touch-action:none;visibility:hidden}
 .sealed .grip{visibility:visible}.pulling .grip{cursor:grabbing}.pulling .cue{display:none}
 .grip:focus-visible{outline:2px solid #fff}

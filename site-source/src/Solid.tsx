@@ -3,6 +3,7 @@ import type { Grade } from './saved'
 import { pattern } from './foil'
 import { holo } from './holo'
 import { slow } from './slow'
+import { FLY_MS, OUT_MS } from './settings'
 import { drawBack } from './wear'
 import { light as lighter, round, useCut } from './cut'
 import { etch, foil as rainbow, gloss, type Light } from './gloss'
@@ -23,12 +24,20 @@ const CARD = 63 / 88, MOST = 4
 export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, over, away, like, onZoom, onSwipe, onError }: { onSwipe: () => void; onZoom: (in_: boolean) => void; src: string; alt: string; foil?: string; real?: string[]; id?: string; rear?: string; grade?: Grade | null; over: boolean; away: boolean; like: HTMLElement | null; onError: () => void }) {
   // the small picture that's already in the binder stands in until the sharp one is ready
   const quick = lighter(link, 0), [sharp, setSharp] = useState(quick === link)
-  const src = useCut(link), rear = useCut(behind)
+  // slow phones: only the small one while it flies. The big one is loaded and unpacked after that, and then they swap
+  const [landed, setLanded] = useState(() => quick === link || !slow())
+  const whole = useCut(link), src = landed ? whole : quick, rear = useCut(behind)
+  useEffect(() => {
+    if (landed || !whole) return
+    let on = true
+    const go = () => { if (on) setLanded(true) }
+    const t = setTimeout(() => { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.src = whole; i.decode().then(go, go) }, OUT_MS + FLY_MS + 250)
+    return () => { on = false; clearTimeout(t) }
+  }, [landed, whole])
   const [where, kind] = real ?? [], shine = useRef<HTMLDivElement>(null), light = useRef<ReturnType<typeof holo>>(null)
   // slow phones: just the card, its light and holo only come when it's touched
   const [lively, setLively] = useState(() => !slow()), awake = useRef(lively)
   awake.current = lively
-  const born = useRef(performance.now()) // slow phones: the sharp picture waits until the card has landed
   const solid = useRef<HTMLDivElement>(null), leaves = useRef(away)
   leaves.current = away
   // the light on both sides. It's only drawn on the side u see, or on both while the card turns
@@ -165,10 +174,10 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
       {card && <i className="under" />}
       <div className={`turn ${over ? 'over' : ''}`}>
       {card && <><i className="edge" /><i className="edge" /><i className="edge" /></>}
-      {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={rear} alt="" referrerPolicy="no-referrer" draggable={false} />{card && lively && <canvas className="gloss" />}</div> : id && <div className="face rearface">{lively && <Back id={id} grade={grade} wait={slow() ? 0 : 950} />}{card && lively && <canvas className="gloss" />}</div>}
+      {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={landed || over ? rear : undefined} alt="" referrerPolicy="no-referrer" draggable={false} />{card && lively && <canvas className="gloss" />}</div> : id && <div className="face rearface">{lively && <Back id={id} grade={grade} wait={slow() ? 0 : 950} />}{card && lively && <canvas className="gloss" />}</div>}
       <div className="face">
-        <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding={quick === link ? 'sync' : 'async'} style={sharp ? undefined : { background: `url("${quick}") 0 0/100% 100%` }} onError={onError}
-          onLoad={e => { const i = e.currentTarget; setAr(i.naturalWidth / i.naturalHeight); if (!sharp) setTimeout(() => i.decode().catch(() => {}).then(() => setSharp(true)), slow() ? Math.max(0, 800 - (performance.now() - born.current)) : 0) }} />
+        <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding={quick === link ? 'sync' : 'async'} style={sharp ? undefined : { background: `url("${quick}") 0 0/100% 100%` }} onError={() => { if (landed) onError(); else setLanded(true) }}
+          onLoad={e => { const i = e.currentTarget; setAr(i.naturalWidth / i.naturalHeight); if (!sharp && landed) i.decode().catch(() => {}).then(() => setSharp(true)) }} />
         {/* the real holo of this card: it only shines where the printed one does */}
         {card && kind && lively && <div ref={shine} className={`holo ${where ? '' : part}`} />}
         {card && foil && !kind && lively && <>

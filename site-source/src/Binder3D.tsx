@@ -158,8 +158,19 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const shines = ['metal', 'halo'].map(name => { const e = svg('svg'); e.setAttribute('class', `layer shine ${name}`); e.append(svg('path'), svg('path'), svg('path')); return e })
     const rays = shines.flatMap(e => [...e.children])
     rays.forEach(p => p.setAttribute('pathLength', '100'))
+    // phones: one small light that's always there, nearly see-through, and only has to be moved. Drawing the blur anew gave a glitch at its start
+    const glint = document.createElement('div')
+    glint.className = 'glint'
+    const pass = () => {
+      if (!track || calm) return
+      const at = Array.from({ length: 13 }, (_, i) => spot(TOP * 0.93 + (END - TOP * 0.93) * 0.75 * (i / 12)))
+      glint.animate(at.map(([x, y], i) => {
+        const a = at[Math.max(0, i - 1)], b = at[Math.min(12, i + 1)]
+        return { transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2).toFixed(3)}rad)`, opacity: i % 12 ? Math.min(1, i / 3, (12 - i) / 3) : 0.003 }
+      }), { duration: 1000, easing: 'cubic-bezier(.45,.05,.5,.95)' })
+    }
     // it takes 1.3 seconds, once every 5
-    const beam = () => { if (!document.hidden && host.classList.contains('sealed')) shines.forEach(e => { e.classList.add('run'); setTimeout(() => e.classList.remove('run'), 1350) }) }
+    const beam = () => { if (!document.hidden && host.classList.contains('sealed')) if (lite) pass(); else shines.forEach(e => { e.classList.add('run'); setTimeout(() => e.classList.remove('run'), 1350) }) }
     let beams = 0
     const firstBeam = window.setTimeout(() => { beam(); beams = window.setInterval(beam, 5000) }, 1000)
     const sky = document.createElement('canvas')
@@ -169,7 +180,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     host.insertBefore(still, css.domElement)
     let electric = null as ReturnType<typeof energy> | null
     sky.className = 'layer sky'
-    host.append(...shines, sky, grip)
+    host.append(...(lite ? [glint] : shines), sky, grip)
 
     const sun = new THREE.DirectionalLight('#fff', 1.75)
     sun.castShadow = true
@@ -409,7 +420,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (!track) return
       const e = 0.5 - 0.5 * Math.cos(Math.PI * zip), [x, y] = spot(place(e))
       grip.style.transform = `translate(${x}px,${y}px)`
-      if (host.classList.contains('sealed')) { // else nobody sees the light
+      if (!lite && host.classList.contains('sealed')) { // else nobody sees the light
       const d = 'M' + Array.from({ length: 24 }, (_, i) => spot(TOP * 0.93 + (END - TOP * 0.93) * 0.75 * (i / 23)).map((n, k) => (n - shift[k]).toFixed(1)).join(' ')).join('L')
       rays.forEach(p => p.setAttribute('d', d))
       }

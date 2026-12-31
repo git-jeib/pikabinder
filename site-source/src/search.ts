@@ -9,6 +9,8 @@ const split = (s: string) => clean(s).split(/[^\p{L}\p{N}/&-]+/u).map(zeros).fil
 const words = (s: string) => split(s).flatMap(w => [w, w.replace(/-/g, ''), ...w.split(/[/&-]/), ...(w.match(/^([a-z]+)0*(\d+)$/)?.slice(1) ?? [])]).filter(Boolean)
 const SAME: Record<string, string> = { first: '1st', ed: 'edition', holographic: 'holo', holos: 'holo', foil: 'holo', foils: 'holo', rev: 'reverse', revs: 'reverse', reverses: 'reverse', promos: 'promo', owned: 'caught', have: 'caught', wotc: 'vintage', middle: 'mid' }
 
+const SMALL = new Set(['the', 'a', 'an', 'of', 'with', 'and', 'in', 'on', 'card', 'cards'])
+
 // how many letters are wrong, missing, extra or swapped; also fine if only the start of the word was typed
 function typos(a: string, b: string, max: number) {
   if (b.length < a.length - max) return max + 1
@@ -50,8 +52,28 @@ export function searcher<T>(cards: T[], text: (c: T) => string, title: (c: T) =>
     return { q, joined, hit: new Set(hit) }
   }
   return (query: string) => {
-    const parts = split(query.replace(/^\s*(city|cities)(\s+pika\w*)?\s*$/i, 'citypika').replace(/\bterr?a[a-z]*(is|iz)e?d?\b/gi, 'tera').replace(/\bnon[- ]?(holo|foil)s?\b/gi, 'nonholo').replace(/\brev(erse)?[- ]?(holo|foil)s?\b/gi, 'reverse holo')).map(w => find(SAME[w] ?? w))
-    return (c: T) => { const x = index.get(c)!; return parts.every(p => p.joined ? x.joined.includes(p.q) : [...p.hit].some(w => x.words.has(w))) }
+    let asked = split(query.replace(/^\s*(city|cities)(\s+pika\w*)?\s*$/i, 'citypika').replace(/\bterr?a[a-z]*(is|iz)e?d?\b/gi, 'tera').replace(/\bnon[- ]?(holo|foil)s?\b/gi, 'nonholo').replace(/\brev(erse)?[- ]?(holo|foil)s?\b/gi, 'reverse holo')).map(w => SAME[w] ?? w)
+    type Part = ReturnType<typeof find>
+    const has = (c: T, p: Part) => { const x = index.get(c)!; return p.joined ? x.joined.includes(p.q) : [...p.hit].some(w => x.words.has(w)) }
+    const fits = (parts: Part[]) => (c: T) => parts.every(p => has(c, p))
+    // small words only count when nothing else was typed
+    const real = asked.filter(w => !SMALL.has(w))
+    if (real.length) asked = real
+    const parts = asked.map(find)
+    let fit = fits(parts)
+    // nothing found? Then it looks less strictly, one step at a time. Not when another Pokémon was asked for
+    if (!asked.length || cards.some(fit) || asked.some(w => POKEMON.has(w))) return fit
+    const short = (w: string) => w.length < 4 && !/\d/.test(w), wider = (ok: (word: string, q: string) => boolean, fine: (p: Part) => boolean = () => true) => parts.map((p, i): Part => short(asked[i]) && fine(p) ? { q: p.q, joined: false, hit: new Set([...p.hit, ...all.filter(w => ok(w, p.q))]) } : p)
+    // 1. a short word is the start of a longer one: "van go" is Van Gogh, not Pokémon GO
+    const starts = wider((w, q) => w.startsWith(q))
+    if (cards.some(fit = fits(starts))) return fit
+    // 2. a short word with one wrong letter: "van goh"
+    const near = wider((w, q) => q.length > 2 && !/\d/.test(w) && w[0] === q[0] && typos(q, w, 1) < 2, p => !p.hit.size)
+    if (cards.some(fit = fits(near))) return fit
+    // 3. the cards that have most of the words. Words that are on nearly every card say nothing
+    const telling = near.filter(p => { const n = cards.filter(c => has(c, p)).length; return n && n < cards.length * 0.3 }), score = (c: T) => telling.filter(p => has(c, p)).length
+    const best = Math.max(0, ...cards.map(score))
+    return best ? (c: T) => score(c) === best : fit
   }
 }
 

@@ -12,7 +12,9 @@ const NICKS: [string, ...((c: Named) => boolean)[]][] = [
   ['Rainbow', on('Vivid Voltage', '188'), on('Amazing Volt Tackle', '114')],
   ['Van Gogh', c => c.n === 'Pikachu with Grey Felt Hat'],
   ['Munch Scream', on('Sun & Moon Promos', '288')],
-  ['Beauty Looking Back', on('Sword & Shield Promos', '227')],
+  // from the Japanese stamp box, together with Cramorant
+  ['Beauty Looking Back Stamp Box Cramorant', on('Sword & Shield Promos', '227')],
+  ['Painting', c => /Felt Hat|at the Museum/.test(c.n), on('Sun & Moon Promos', '288'), on('Sword & Shield Promos', '227')],
   ['Gold Star', c => c.n === 'Pikachu ☆'],
   ['Birthday', c => /^_+'s Pikachu$/.test(c.n)],
   ['Pikarom', c => c.n.startsWith('Pikachu & Zekrom')],

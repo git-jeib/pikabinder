@@ -4,7 +4,7 @@
 
 ### Added
 - The QR code of the site is etched into the cover of the closed binder.
-- The search finds near words and more typos: surfer, surfers and surffer all find the Surfing cards.
+- The search finds near words and more typos: surfer, surfers and surffer all find the Surfing cards. "Painting" finds the Pikachus made like famous paintings, "stamp box" and "cramorant" the one from the Japanese stamp box. Half typed names like "van go" work too. When no card has all the words, the closest ones are shown.
 - Swipe down on an open card to put it back in the binder.
 - Like a card with the heart under its price, next to the share button: it pops, and the animated Pikachu of Pokémon Crystal hops out. Everybody can like a card once, and the number of likes is next to the heart.
 - Click a card to take it out of the binder: flip it, zoom in, and see its holo and wear.
@@ -34,7 +34,7 @@
 
 ### Changed
 - 90 cards that showed the price from Europe show the US market price now, also in the graph.
-- Slow phones keep the real opening and page turn, in a much lighter version: the binder and the shine of its pages are pictures, Pikachu in the background is a small looping animation in one place, and a card you take out shines when you touch it. Swiping from the graph back to the binder, opening the binder, opening the search and tapping a card are smoother too. The pages have smaller pictures and fewer dots there, and turn as one stiff piece. Slow phones are also spotted sooner.
+- Slow phones keep the real opening and page turn, in a much lighter version: the binder and the shine of its pages are pictures, Pikachu in the background is a small looping animation in one place, and a card you take out shines when you touch it. Swiping from the graph back to the binder, opening the binder, opening the search and tapping a card are smoother too. The pages have smaller pictures and fewer dots there, and turn as one stiff piece. A tapped card flies with its small picture there, and gets sharp once it has landed. The light on the zipper no longer flickers when it starts on phones. Slow phones are also spotted sooner.
 - A tapped card starts to move right away and is in the middle sooner.
 - Pictures load bit by bit, 5 pages at a time.
 - The graph is drawn in steps with a shaded fill, like a chart in a terminal.

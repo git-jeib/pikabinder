@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import { Check, Plus, Share as ShareIcon } from 'lucide-react'
 import { Edit, type At } from './Edit'
 import { Solid } from './Solid'
+import { slow } from './slow'
 import { FLY_MS, OUT_MS } from './settings'
 import { cut, full, GRADES, type Grade, type Item, type Money, type Saved } from './saved'
 import { Change, Way } from './Rise'
@@ -44,12 +45,14 @@ function Flight({ card, id, grade, from, back, onZoom, onSwipe, onGone }: { onSw
       if (calm()) small.style.visibility = 'hidden'
       else if (flat) { small.style.visibility = 'hidden'; el.animate([{ transform: onto() }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.75,.2,1)' }) }
       else {
-        el.style.visibility = 'hidden'
+        // slow phones: nearly see-through instead of hidden, so it's already drawn when the flight starts
+        if (slow()) { el.style.opacity = '.003'; el.style.willChange = 'transform' } else el.style.visibility = 'hidden'
         up = slideOut(from)
         up?.finished.then(() => {
           if (off) return
-          el.style.visibility = ''; small.style.visibility = 'hidden'
-          el.animate([{ transform: onto() }, { transform: 'none' }], { duration: FLY_MS, easing: 'cubic-bezier(.2,.75,.2,1)' })
+          const start = onto()
+          el.style.visibility = el.style.opacity = ''; small.style.visibility = 'hidden'
+          el.animate([{ transform: start }, { transform: 'none' }], { duration: FLY_MS, easing: 'cubic-bezier(.2,.75,.2,1)' }).finished.then(() => { el.style.willChange = '' }).catch(() => {})
         }).catch(() => {})
       }
     }
@@ -79,7 +82,7 @@ function Flight({ card, id, grade, from, back, onZoom, onSwipe, onGone }: { onSw
         small.animate([...slid].reverse(), { duration: 340, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).finished.then(end, end)
       }
       // closed again before it was out of the sleeve
-      if (el.style.visibility === 'hidden') down()
+      if (el.style.visibility === 'hidden' || el.style.opacity) down()
       else {
         const now = getComputedStyle(el).transform // it can still be on its way
         el.getAnimations().forEach(a => a.cancel())
