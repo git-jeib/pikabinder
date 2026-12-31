@@ -7,6 +7,7 @@
 - Price, condition, language, version and year for each card.
 - Add, edit and remove cards on connected devices, with a price and condition for each copy.
 - Market prices that update every day, from two sources. The price is filled in when you add a card.
+- Prices for the Pokémon RUN Pikachu and the Indomaret Pikachu. The Indomaret one does not update by itself.
 - Total value of the collection at the top, with a graph for 1M, 3M, 6M, 1Y and all time, in PHP, USD, EUR or JPY.
 - The menu filters the graph by kind of card and language.
 - Search filters: all, caught or missing, language and set.
