@@ -5,7 +5,8 @@ body{background:#05060f}
 main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolation:isolate;background:radial-gradient(60vmax 38vmax at 8% 80%,#3a1f6e59,#0000 70%),radial-gradient(55vmax 40vmax at 92% 6%,#123f7a59,#0000 70%),#05060f}
 .space{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
 /* one trip: it waits outside the screen first, then drifts to the other side while it slowly turns */
-.stars{position:absolute;inset:0;width:100%;height:100%}
+/* seen through thick glass, so everything outside is a bit soft */
+.stars{position:absolute;inset:0;width:100%;height:100%;filter:blur(.7px) brightness(1.25)}
 .window{position:absolute;inset:0}
 .astro{position:absolute;left:0;top:0;width:calc(clamp(150px,21vmin,235px)*2.48);animation:float var(--time) var(--wait) linear both;will-change:transform}
 .astro.back{animation-name:floatback}
@@ -104,6 +105,17 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .page{position:relative;width:100%;height:100%;padding:6px;border-radius:0 8px 8px 0;background:repeating-linear-gradient(45deg,#ffffff05 0 1px,transparent 1px 3px),#141416;display:grid;grid-template-columns:repeat(var(--n),var(--w));grid-template-rows:repeat(var(--n),calc(var(--w)*88/63 + var(--c)));gap:var(--g);justify-content:center;align-content:center}
 .left .page,.back .page{border-radius:8px 0 0 8px}
 .page::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(112deg,#0000 22%,#ffffff12 30%,#ffffff05 38%,#0000 46%,#0000 70%,#ffffff0d 78%,#0000 86%)}
+/* the page goes down into the middle: a bit darker there, then it catches some light */
+.page::before{content:"";position:absolute;z-index:4;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(90deg,#0006,#0002 4%,#0000 9%,#ffffff0d 17%,#0000 32%)}
+.left>.page::before,.back>.page::before{transform:scaleX(-1);border-radius:0 8px 8px 0}
+/* the edges of the pages below it. Sharp lines, not shadows */
+.sheet{--r:1}.sheet.left{--r:-1}
+.sheet[data-under]>.page{box-shadow:calc(var(--r)*1px) 1px #000,calc(var(--r)*2.5px) 2px #606068}
+.sheet[data-under="2"]>.page,.sheet[data-under="3"]>.page{box-shadow:calc(var(--r)*1px) 1px #000,calc(var(--r)*2.5px) 2px #606068,calc(var(--r)*3.5px) 3px #000,calc(var(--r)*5px) 4px #4e4e56}
+.sheet[data-under="3"]>.page{box-shadow:calc(var(--r)*1px) 1px #000,calc(var(--r)*2.5px) 2px #606068,calc(var(--r)*3.5px) 3px #000,calc(var(--r)*5px) 4px #4e4e56,calc(var(--r)*6px) 5px #000,calc(var(--r)*7.5px) 6px #3e3e45}
+/* the pictures of the next pages, ready before they're needed: see nearby in App.tsx */
+.readied{position:absolute;left:0;top:0;aspect-ratio:63/88;opacity:.003;pointer-events:none;will-change:opacity}.readied img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+.sheet.front,.sheet.back{will-change:transform}
 /* slow phones: the new page slides over the old one. It takes SLIP_MS in Binder3D.tsx */
 .sheet:has(>.page+.page){overflow:clip}
 .page.own,.page.wait{position:absolute;inset:0;will-change:transform}
@@ -114,7 +126,7 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .sleeve{position:relative;aspect-ratio:63/88;padding:3px;border-radius:3px;background:linear-gradient(135deg,#ffe15c,var(--yel) 45%,var(--yel2));box-shadow:0 2px 6px #000a,inset 0 0 0 1px #0000001f}
 /* one clear plastic sheet: straight pockets, neighbours share one thin melted seam */
 .pocket{position:relative}
-.pocket::before{content:"";position:absolute;z-index:2;pointer-events:none;inset:calc(var(--g)/-2 - .5px);border:0 dotted #ffffff40;border-width:1.5px 0 0 1.5px;background:linear-gradient(105deg,#ffffff16 0 14%,#ffffff06 26%,#0000 42% 60%,#ffffff10 72%,#ffffff03 86%)}
+.pocket::before{content:"";position:absolute;z-index:2;pointer-events:none;inset:calc(var(--g)/-2 - .5px);border:0 dotted #ffffff40;border-width:1.5px 0 0 1.5px;background:linear-gradient(#ffffff24,#0000 4px),linear-gradient(105deg,#ffffff16 0 14%,#ffffff06 26%,#0000 42% 60%,#ffffff10 72%,#ffffff03 86%)}
 /* the seams are tiny welded dots; every seam is drawn once, so the dots stay sharp */
 .n3 .pocket:nth-child(3n)::before,.n2 .pocket:nth-child(2n)::before,.big .pocket::before{border-right-width:1.5px}
 .n3 .pocket:nth-child(n+7)::before,.n2 .pocket:nth-child(n+3)::before,.big .pocket::before{border-bottom-width:1.5px}
@@ -127,14 +139,8 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .missing img{filter:grayscale(1) contrast(.8);opacity:.55}
 .nopic{width:100%;height:100%;border-radius:4px;padding:8px;display:flex;flex-direction:column;justify-content:center;gap:4px;text-align:center;font-size:12px;background:#fffbe6;color:#18181b;overflow-wrap:anywhere}
 .missing .nopic{background:#e4e4e7;color:#52525b}
-/* one small see-through tag on the card: set code, number, language, holo type */
-.pocket figcaption{position:absolute;z-index:3;left:6px;bottom:6px;max-width:calc(100% - 12px);padding:3px 5px;border-radius:3px;font-size:min(calc(var(--w)*.068),calc(10.5px/var(--s)),calc((var(--w) - 24px)/var(--len)/.56));line-height:1.15;color:#ffffffe6;background:#18181b66;pointer-events:none}
-.pocket figcaption{white-space:nowrap;overflow:hidden}.pocket figcaption>*+*{margin-left:.5em}
-.pocket figcaption i{font-style:normal;font-size:.88em;opacity:.7;display:inline-block}
-.pocket figcaption .other{color:#ffb3a6;opacity:1}
 .page.big{grid-template-columns:auto;grid-template-rows:auto;align-content:center}
 .big .pocket{width:calc(var(--w)*(var(--n) - .15))}
-.big .pocket figcaption{font-size:12px}
 /* no cards: one plain page, with the note printed on it */
 .empty{position:absolute;inset:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1.5px dotted #ffffff40;text-align:center;color:#a1a1aa;font-size:calc(14px/var(--s));line-height:1.5;animation:appear .5s ease-out}
 /* moved a bit to the right: the face has to look centered, not the whole picture with its long ear */
@@ -474,3 +480,5 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .menu,.menu.panel{background:#2a2839;box-shadow:0 12px 34px #0009}.panel .tiles .item{box-shadow:none}
 /* an open button is solid, in the same color as its menu. See-through it would change with what's behind it */
 .chip[data-state=open],.tray .chip[data-state=open],.sum .pick[data-state=open],.finder .pick[data-state=open],.finder .ask .filters[data-state=open]{background:#2a2839}
+/* the graph is drawn in steps, like in a terminal */
+.grid-line{stroke:#7f8cff2e;stroke-dasharray:2 6}.wave{stroke-width:2}.wave.halo{stroke-width:8;opacity:.16}.wave.core{stroke-width:.7}.dusty{opacity:.34}

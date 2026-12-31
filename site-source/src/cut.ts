@@ -6,12 +6,12 @@ import { useEffect, useState } from 'react'
 export const round = new Map<string, string>()
 const made = new Map<string, string>(), busy = new Map<string, Promise<string>>()
 
-// the browser can get stuck on its own saved copy of a picture and then shows nothing for a long time. After 3 seconds it's asked again with another link
+// the browser can get stuck on its own saved copy of a picture and then shows nothing for a long time. After 1.2 seconds it's asked again with another link
 const load = (u: string) => new Promise<HTMLImageElement>((done, fail) => {
   let left = 2
   const ask = (link: string) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.onload = () => done(i); i.onerror = () => { if (!--left) fail() }; i.src = link }
   ask(u)
-  setTimeout(() => ask(u.replace('#', '?again#')), 3000)
+  setTimeout(() => ask(u.replace('#', '?again#')), 1200)
 })
 
 export const cut = (u: string) => {
@@ -36,9 +36,16 @@ export const cut = (u: string) => {
   return busy.get(u)!
 }
 
-// most pictures also come 360 dots wide. Where a card is shown smaller than that it looks the same, and it's a lot less to load and unpack.
+// most pictures also come 360 dots wide. On a page that looks good enough, and it's a lot less to load and unpack.
 // real: how wide it's shown, in dots of the screen
-export const light = (u: string | undefined, real: number) => u && real <= 360 && u.startsWith('https://pokecottagecdn.com/') ? u.replace(/__large\.webp$/, '__thumb.webp') : u
+const BIG = /^https:\/\/((media\.)?pokumon\.com|pokecottagecdn\.com|assets\.tcgdex\.net|tcg\.mik\.moe|storage\.googleapis\.com\/images\.pricecharting\.com)\//
+export const light = (u: string | undefined, real: number) => {
+  if (!u || real > 360) return u
+  if (u.endsWith('__large.webp') && u.startsWith('https://pokecottagecdn.com/')) return u.replace(/__large\.webp$/, '__thumb.webp')
+  // these have no small one, so our host makes it (see vercel.json). Not on the test site
+  if (BIG.test(u) && !u.includes('#') && location.hostname.endsWith('.vercel.app')) return `/_vercel/image?url=${encodeURIComponent(u)}&w=360&q=75`
+  return u.startsWith('https://cdn.shopify.com/') && !u.includes('#') ? u.replace(/([?&])width=\d+/, '$1width=360') : u
+}
 
 // the picture to show: undefined while it's being cut
 export function useCut(u?: string) {

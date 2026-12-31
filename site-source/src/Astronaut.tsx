@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import picture from './astronaut.png'
+import picture from './astronaut.webp'
 
 // The astronaut is one picture (500 x 454). It's laid on a fine net, and moving the points of the net makes it look alive:
 // it panics in space: it flaps its arms, kicks its feet, looks around fast, screams, wags its tail and blinks. All positions below are pixels in the picture.
@@ -128,6 +128,7 @@ export function Astronaut() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
       const page = reel.getContext('2d')!, all = COLS * ROWS
+      page.filter = 'blur(1px)' // the window glass, see .stars in binder.css. Part of the stills, so it costs nothing while it moves
       reel.width = w * COLS; reel.height = h * ROWS
       // two stills at a time, so the site stays smooth while they are made
       let n = 0

@@ -7,7 +7,7 @@ import { Space } from './Space'
 import { searcher, isOther } from './search'
 import { eraIn, eraOf } from './era'
 import { foilOf, nickOf } from './nick'
-import cardBack from './back.jpg'
+import { BACK as cardBack, STICKER as sticker } from './pics'
 import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, SLIP_MS, FOLD_MS, unzipMs } from './Binder3D'
 import { slow } from './slow'
 import { useLikes } from './likes'
@@ -26,7 +26,6 @@ import { useMarket } from './market'
 import { Worth } from './Worth'
 import { linked, linkOf } from './link'
 import raw from './data.json'
-import sticker from './sticker.png'
 
 // b binder, l language, n name, s set, t short set name, k short text on the card, c number, v version, u picture link,
 // h have, p other-language card used here, f holo type, e 1st edition, j jumbo, q unlimited, x picture shows the normal (1) or 1st edition (2) version, r release date, a artist
@@ -105,13 +104,6 @@ function Pocket({ c }: { c: Card }) {
         {c.u && !broken
           ? <img src={src} alt={src ? `${c.n}, ${c.s} ${c.c}` : ''} referrerPolicy="no-referrer" draggable={false} decoding="sync" onError={() => src === full ? setBroken(true) : setWhole(true)} onLoad={e => { const i = e.currentTarget, r = i.naturalWidth / i.naturalHeight; if (r > 0.67 && r < 0.76) i.style.objectFit = 'fill' }} /> // a card fills its sleeve, so its corners are where they should be
           : <div className="nopic"><b>{c.n}</b><span>{c.s}</span><span>{c.c || c.v}</span></div>}
-        {/* one line: a longer text gets smaller letters */}
-        <figcaption style={{ '--len': `${c.k ?? ''} EN ${c.f ?? ''} ${c.e ? '1st Ed' : ''}`.trim().length + 1 } as React.CSSProperties}>
-          {c.k && <span>{c.k}</span>}
-          <i className={c.p ? 'other' : ''}>{CODE[c.p ? c.p.split(' ')[0] : c.l]}</i>
-          {c.f && <i>{c.f}</i>}
-          {c.e && <i>1st Ed</i>}
-        </figcaption>
       </div>
     </figure>
   )
@@ -248,9 +240,9 @@ export default function App() {
   const alone = zoomed(plain, width, phone ? room - 8 : tall - HEAD, cols, scale) / scale
   const w = spread ? alone + (halved(alone * scale, width, cols, scale) / scale - alone) * spread : alone
   // how far it reaches left and right of the middle
-  const dots = w * scale * devicePixelRatio <= 360 ? 360 : 999
+  const dots = w * scale * devicePixelRatio <= 520 ? 360 : 999
   const half = span(w, cols, scale), reachL = half * (3 - spread), reachR = half * (1 + spread)
-  const over = Math.max(0, reaches(w, cols, scale, tall).height - room) // how much of the free space below the binder it takes
+  const over = Math.max(0, reaches(w, cols, scale, tall, spread).height - room) // how much of the free space below the binder it takes
 
   const [tip, setTip] = useState('') // the tip about turning pages: on, or off while it fades
   // slow phones: the new page just slides over the old one. from: the old one
@@ -333,12 +325,14 @@ export default function App() {
   }, [turn])
 
   // load and unpack the pictures of the pages next to this one early, so nothing has to be done while a page turns
-  const nearby = useRef<HTMLImageElement[]>([])
+  // they stand in a corner, almost see-through and as big as in the binder: the browser unpacks a picture for one size, another size would be done again
+  const nearby = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (turn) return // unpacking is heavy: not while the page moves
     const t = setTimeout(() => {
       const step = two ? 2 : 1, list = [...pages.slice(p + 1, p + 1 + step), ...pages.slice(Math.max(0, p - step - +two), Math.max(0, p - +two))].flat()
-      nearby.current = list.flatMap(c => { if (!c.u) return []; const img = new Image(); img.referrerPolicy = 'no-referrer'; void cut(c.u).then(u => { img.src = c.j ? u : light(u, dots)!; return img.decode() }).catch(() => {}); return [img] })
-    }, turn ? 300 : 0)
+      nearby.current?.replaceChildren(...list.flatMap(c => { if (!c.u) return []; const img = new Image(); img.referrerPolicy = 'no-referrer'; img.decoding = 'async'; void cut(c.u).then(u => { img.src = c.j ? u : light(u, dots)!; return img.decode() }).catch(() => {}); return [img] }))
+    }, 60)
     return () => clearTimeout(t)
   }, [pages, p, two, turn, dots])
   // the sharp pictures of the cards u see now, only loaded, so a card is sharp right away when u take it out
@@ -527,6 +521,7 @@ export default function App() {
           {/* a soft glow behind the binder: one for the open and one for the closed binder */}
           <div className={`glow ${folded ? '' : 'lit'}`} style={{ left: Math.max(-40, width / 2 - reachL), right: Math.max(-40, width / 2 - reachR) }} />
           <div className={`glow cover-glow ${folded ? 'lit' : ''}`} />
+          <div ref={nearby} className="readied" style={{ width: (w - 6) * scale }} aria-hidden />
           {arrow(-1)}{arrow(1)}
           <div ref={floats} className={`relative z-[3] can-prev ${canNext ? 'can-next' : ''}`}>
             <Dots value={dots}><Binder3D
@@ -544,9 +539,9 @@ export default function App() {
               /></Dots>
           </div>
         </div>
-        <Finder views={SEARCHED} touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || real(c).l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => real(c).s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} priced={priced} find={(q, own, lang, set, grade, sort) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => (own === 'dupes' ? c.b === 'Dupes' : own === 'other' ? c.b === 'Miscellaneous' : c.b !== 'Dupes' && (own === 'all' || (own === 'caught') === !!(c.h || c.p))) && (!lang || real(c).l === lang) && (!set || real(c).s === set) && (!grade || inState(c, grade)) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return sort === PLAIN ? hits.sort((a, b) => same(b) - same(a)) : byPrice(hits, sort) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
+        <Finder below={touch || !area.current ? undefined : area.current.offsetTop + 14} views={SEARCHED} touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || real(c).l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => real(c).s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} priced={priced} find={(q, own, lang, set, grade, sort) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => (own === 'dupes' ? c.b === 'Dupes' : own === 'other' ? c.b === 'Miscellaneous' : c.b !== 'Dupes' && (own === 'all' || (own === 'caught') === !!(c.h || c.p))) && (!lang || real(c).l === lang) && (!set || real(c).s === set) && (!grade || inState(c, grade)) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return sort === PLAIN ? hits.sort((a, b) => same(b) - same(a)) : byPrice(hits, sort) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
         {invited && <Connect onDone={check} />}
-        {(graph || ghost) && points.length > 0 && <Worth veiled={hidden} onVeil={mine ? () => hide(!hidden) : undefined} out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
+        {(graph || ghost) && points.length > 0 && <Worth veiled={hidden} onVeil={mine ? () => hide(!hidden) : undefined} out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} below={phone || tall <= 430 || !area.current ? undefined : area.current.offsetTop + 12} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
         {out && <BigCard liked={likes.mine(IDS[out.i])} likes={likes.count(IDS[out.i])} onLike={on => likes.like(IDS[out.i], on)} link={location.origin + location.pathname + link} rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} convert={market.convert} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
         <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }}>
           {/* phones: the menu and the search below the binder, close to the thumb */}

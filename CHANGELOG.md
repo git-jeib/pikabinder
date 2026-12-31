@@ -31,6 +31,11 @@
 - The holo of more cards: sparkle dust all over the 30th Celebration Classic Collection, the most in the art and on the border, a moving sheen with stars in three shapes on the Prismatic Evolutions Pikachu ex 028/131, pillars of light on other new ex and art cards, a flat mirror or bubbles on the newer reverse holos.
 
 ### Changed
+- The graph is drawn in steps with a shaded fill, like a chart in a terminal.
+- The spaceship window has real-looking glass: soft reflections, a thick edge and a metal ring, and everything outside is a bit blurred.
+- Turning a page is a lot smoother on computers: the next cards are ready before the page moves.
+- Pages load faster: the cards on a page use small pictures, and an opened card still gets the full one. The site itself is lighter too.
+- The open binder looks more real: both halves stand up a bit from the middle, the edges of the pages below show, and the cover is thicker.
 - The Add card button is on the same line as like and share.
 - The fill of the graph fades out in pixels at the bottom.
 - The graph counts the cards you have now on every day, also before you added them. So it only moves when prices do, not when you add a card.
@@ -66,6 +71,8 @@
 - Long search results load more cards when you scroll down.
 
 ### Fixed
+- Some cards showed up late because their picture was very big, up to 8 MB.
+- The total above the graph was too close to the logo in tall windows.
 - The graph jumped on the last day, because the old prices of some cards came from another shop than the new ones.
 - The set and number of an opened card broke in the middle. It stays next to the name now, or goes to the next line in one piece.
 - Another currency in the price form only changed the sign, not the number: 500 PHP became 500 USD. Now it's converted with the rates of today.
@@ -74,6 +81,7 @@
 - A dark shadow covered half of the card while it was flipping.
 
 ### Removed
+- The small tag with number, language and holo on the cards in the binder. Open a card to see them.
 - The glow that showed where a searched card is in the binder.
 
 ### Security

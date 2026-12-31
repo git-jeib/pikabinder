@@ -9,7 +9,7 @@ import type { Point } from './market'
 
 const RANGES = [['1M', 1, 'in the last month'], ['3M', 3, 'in the last 3 months'], ['6M', 6, 'in the last 6 months'], ['1Y', 12, 'in the last year'], ['All', 0, '']] as const
 // above the line there's room for Pikachu, and at the end of it too
-const TOP = 30, LOW = 26, SIDE = 16, CELL = 76
+const TOP = 30, LOW = 26, SIDE = 16
 const at = (day: string) => Date.parse(day) // days are counted in UTC, so none is longer than another
 const week = (day: string) => Math.floor(at(day) / 6048e5) // Thursday to Wednesday
 const date = (day: string, year = true) => new Date(at(day)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(year && { year: 'numeric' }) })
@@ -23,16 +23,11 @@ function rounds(low: number, high: number, most: number) {
   return out.map(n => [n, n.toLocaleString('en-US', { maximumFractionDigits: step < 1 ? 2 : step % 1 ? 1 : 0 })] as const)
 }
 
-// a smooth line through all points that never goes higher or lower than they do
+// how steep a line through all points is at each of them, so it never goes higher or lower than they do
 const bends = (p: number[][]) => {
   const s = p.slice(1).map((b, i) => (b[1] - p[i][1]) / (b[0] - p[i][0]))
   return p.map((_, i) => i === 0 ? s[0] : i === s.length ? s[i - 1] : s[i - 1] * s[i] <= 0 ? 0 : 2 * s[i - 1] * s[i] / (s[i - 1] + s[i]))
 }
-function smooth(p: number[][]) {
-  const m = bends(p)
-  return p.map(([x, y], i) => { if (!i) return `M${x} ${y}`; const [a, b] = p[i - 1], w = (x - a) / 3; return `C${a + w} ${b + m[i - 1] * w} ${x - w} ${y - m[i] * w} ${x} ${y}` }).join('')
-}
-
 // the space between the line and the bottom
 const under = (d: string, p: number[][], H: number) => `${d}V${H - 1}H${p[0][0]}Z`
 
@@ -43,29 +38,39 @@ function level(p: number[][], m: number[], x: number) {
   const [a, b] = p[i - 1], [c, d] = p[i], h = c - a, t = Math.max(0, Math.min(1, (x - a) / h)), u = 1 - t
   return b * u * u * (1 + 2 * t) + m[i - 1] * h * t * u * u + d * t * t * (3 - 2 * t) - m[i] * h * t * t * u
 }
-// and at STEPS places from left to right, to turn one line into another
-const STEPS = 160
-function heights(p: number[][]) {
-  const m = bends(p), from = p[0][0], all = p.at(-1)![0] - from
-  return Array.from({ length: STEPS + 1 }, (_, n) => level(p, m, from + all * n / STEPS))
+// like a chart in a terminal: every column of COL wide has one height, and heights go in rows of ROW
+const COL = 9, ROW = 8, snap = (y: number) => Math.round(y / ROW) * ROW
+type Steps = { from: number; wide: number; y: number[] }
+function steps(p: number[][]): Steps {
+  const m = bends(p), from = p[0][0], all = p.at(-1)![0] - from, n = Math.max(2, Math.round(all / COL)), wide = all / n
+  return { from, wide, y: Array.from({ length: n }, (_, i) => snap(level(p, m, i === n - 1 ? from + all : from + wide * (i + 0.5)))) }
 }
+const stepAt = ({ from, wide, y }: Steps, x: number) => y[Math.max(0, Math.min(y.length - 1, Math.floor((x - from) / wide)))]
+// the line through them, with small round corners like ╭ and ╯
+const stairs = ({ from, wide }: Steps, y: number[]) => y.reduce((d, b, i) => {
+  const a = y[i - 1], x = from + wide * i
+  if (!i) return `M${from} ${b}`
+  if (a === b) return d
+  const r = Math.min(3, Math.abs(b - a) / 2) * Math.sign(b - a), k = Math.abs(r)
+  return `${d}H${x - k}Q${x} ${a} ${x} ${a + r}V${b - r}Q${x} ${b} ${x + k} ${b}`
+}, '') + `H${from + wide * y.length}`
 
-// the fill under the line falls apart into square pixels on its way down, like the fades of old games. Each square has its own moment to go away
+// the fill under the line is shaded like ▓▒░ in a terminal: square pixels, with less of them in every band further down
 const PIX = 4, FADE = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const pixels = (H: number) => Array.from({ length: Math.ceil(H / PIX) }, (_, row) => {
-  const left = 1 - (row * PIX - TOP) / (H - TOP)
+  const left = Math.ceil((1 - (row * PIX - TOP) / (H - TOP)) * 6) / 6 - 0.08
   return [0, 1, 2, 3].filter(col => left * 1.05 > (FADE[(row % 4) * 4 + col] + 1) / 16).map(col => `M${col * PIX} ${row * PIX}h${PIX}v${PIX}h-${PIX}z`).join('')
 }).join('')
 
 // what all my cards are worth together, day by day. It lies above the binder
 // veiled: the prices are hidden. onVeil: the switch for it, only on my own devices
-export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onMoney, onClose }: { veiled?: boolean; onVeil?: () => Promise<boolean>; out: boolean; tall: number; box?: [number, number]; points: Point[]; money: Money; onMoney: (m: Money) => void; onClose: () => void }) {
+export function Worth({ veiled, onVeil, out, tall, box: free, below, points, money, onMoney, onClose }: { veiled?: boolean; onVeil?: () => Promise<boolean>; out: boolean; tall: number; box?: [number, number]; below?: number; points: Point[]; money: Money; onMoney: (m: Money) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false), [stuck, setStuck] = useState(false)
   const [range, setRange] = useState(0), [on, setOn] = useState<number | null>(null), [w, setW] = useState(0), box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current!); return () => o.disconnect() }, [])
   // the binder lies below, its top still shows: scroll or swipe to get there
   // phones: it fits between the logo and the buttons, which stay around the binder (free: from where, how high)
-  const H = free ? Math.max(110, Math.min(420, free[1] - 178)) : Math.max(100, Math.min(560, tall - 330))
+  const H = free ? Math.max(110, Math.min(420, free[1] - 178)) : Math.max(100, Math.min(560, tall - (below ?? 66) - 264)) // below: where the menu ends
   const page = useRef<HTMLElement>(null), pull = useRef(0)
   useEffect(() => {
     if (!out) return
@@ -136,29 +141,29 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
   const place = useCallback((x: number, y: number) => { for (const c of [ball, glow]) { c.current?.setAttribute('cx', String(x)); c.current?.setAttribute('cy', String(y)) } }, [])
   // another time or currency: the line turns into the new one, 150ms ease in
   const dust = useMemo(() => pixels(H), [H])
+  const track = useMemo(() => xy.length > 1 ? steps(xy) : null, [xy]), drawn = track ? stairs(track, track.y) : ''
   const wave = useRef<SVGPathElement>(null), fill = useRef<SVGPathElement>(null), was = useRef<{ w: number; H: number; y: number[] } | null>(null)
   useLayoutEffect(() => {
     const old = was.current, line = wave.current
-    if (!line || xy.length < 2) { was.current = null; return }
-    const to = heights(xy), end = xy.at(-1)!
+    if (!line || !track) { was.current = null; return }
+    const to = track.y, end = xy.at(-1)!, top = to.length - 1
     was.current = { w, H, y: to }
     if (!old || old.w !== w || old.H !== H || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const left = xy[0][0], step = (end[0] - left) / STEPS
     let frame = 0, start = 0
     const draw = (now: number) => {
       start ||= now
       const t = Math.min(1, (now - start) / 150), k = t * t
-      const y = t < 1 ? to.map((v, i) => old.y[i] + (v - old.y[i]) * k) : to
+      const y = t < 1 ? to.map((v, i) => { const o = old.y[Math.round(i / top * (old.y.length - 1))]; return snap(o + (v - o) * k) }) : to
       was.current = { w, H, y }
-      const d = t < 1 ? y.map((v, i) => `${i ? 'L' : 'M'}${left + step * i} ${v}`).join('') : smooth(xy)
+      const d = stairs(track, y)
       line.setAttribute('d', d); fill.current?.setAttribute('d', under(d, xy, H))
       sliding.current = t < 1
-      if (ball.current?.dataset.end) place(end[0], y[STEPS])
+      if (ball.current?.dataset.end) place(end[0], y[top])
       if (t < 1) frame = requestAnimationFrame(draw)
     }
     draw(performance.now())
     return () => { sliding.current = false; cancelAnimationFrame(frame) }
-  }, [xy, w, H, place])
+  }, [xy, track, w, H, place])
   const here = on === null ? null : Math.min(on, seen.length - 1), dot = xy[here ?? xy.length - 1]
   // the dot glides along the line to where I point, the fill and the box go with it
   const hair = useRef<SVGPathElement>(null), sofar = useRef<SVGRectElement>(null), tag = useRef<HTMLDivElement>(null), spot = useRef<{ x: number; off: number; xy: number[][] } | null>(null)
@@ -166,14 +171,14 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
   if (here !== null) shown.current = here
   const told = shown.current === null ? null : Math.min(shown.current, seen.length - 1), aim = dot[0]
   useLayoutEffect(() => {
-    if (xy.length < 2 || !w) { spot.current = null; return }
-    const m = bends(xy), box = tag.current?.offsetWidth ?? 0, off = aim > w - 190 ? -box - 34 : 34, old = spot.current
+    if (!track || !w) { spot.current = null; return }
+    const box = tag.current?.offsetWidth ?? 0, off = aim > w - 190 ? -box - 34 : 34, old = spot.current
     const now = old && old.xy === xy && !matchMedia('(prefers-reduced-motion: reduce)').matches ? old : { x: aim, off, xy }
     // the box starts on its own side when it comes up
     if (tag.current && !tag.current.style.left) now.off = off
     spot.current = now
     const put = () => {
-      const y = level(xy, m, now.x), rest = here === null && now.x === aim
+      const y = stepAt(track, now.x), rest = here === null && now.x === aim
       if (!(rest && sliding.current)) place(now.x, y)
       hair.current?.setAttribute('d', `M${now.x} 1V${H - 1}`)
       sofar.current?.setAttribute('width', String(rest ? w : now.x))
@@ -191,17 +196,16 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
     put()
     if (now.x !== aim || now.off !== off) frame = requestAnimationFrame(go)
     return () => cancelAnimationFrame(frame)
-  }, [here, aim, xy, w, H, place])
+  }, [here, aim, xy, track, w, H, place])
   // the line as points, for the electricity on it
-  const wired = useMemo((): P[] => { if (xy.length < 2) return []; const m = bends(xy), from = xy[0][0], to = xy.at(-1)![0], n = Math.max(2, Math.ceil((to - from) / 3)); return Array.from({ length: n + 1 }, (_, i) => { const x = from + (to - from) * i / n; return [x, level(xy, m, x)] }) }, [xy])
-  const cells = Math.max(3, Math.round((w - left) / CELL))
+  const wired = useMemo((): P[] => track ? track.y.flatMap((y, i): P[] => { const x = track.from + track.wide * i, a = track.y[i - 1] ?? y, n = Math.floor(Math.abs(y - a) / ROW); return [...Array.from({ length: n }, (_, k): P => [x, a + (y - a) * k / n]), [x, y], [x + track.wide / 2, y]] }) : [], [track])
   const say = (n: number) => cost(Math.round(n * (money === 'JPY' ? 1 : 100)) / (money === 'JPY' ? 1 : 100), money)
   const by = last.value - first.value, sign = by < 0 ? '−' : '+'
   // a shorter history than the chosen time says since when
   const since = months && points[0].day <= begin ? words : `since ${date(first.day)}`
   const point = (e: React.PointerEvent) => { const x = e.clientX - box.current!.getBoundingClientRect().left; let n = 0; xy.forEach((p, i) => { if (Math.abs(p[0] - x) < Math.abs(xy[n][0] - x)) n = i }); setOn(n) }
   return (
-    <section ref={page} className="sum" style={free && { top: free[0], bottom: tall - free[0] - free[1] }} inert={out} aria-label="What the caught cards are worth">
+    <section ref={page} className="sum" style={free ? { top: free[0], bottom: tall - free[0] - free[1] } : below ? { top: below } : undefined} inert={out} aria-label="What the caught cards are worth">
           <div className="big"><b>{veiled ? masked(money) : say(here === null ? last.value : seen[here].value)}</b>{!veiled && <Pick label="Currency" value={money} all={MONEY} onPick={onMoney} />}
             {onVeil && <button className="eye" aria-label="Hide prices" aria-pressed={!!veiled} title={veiled ? 'Show prices' : 'Hide prices for everyone'} disabled={busy} onClick={() => { setBusy(true); setStuck(false); setOn(null); onVeil().then(ok => { setBusy(false); setStuck(!ok) }) }}>{veiled ? <EyeOff /> : <Eye />}</button>}</div>
           <p className="change-by" key={range}>{stuck ? 'Didn’t work, try again' : veiled ? 'Prices are hidden' : here !== null ? date(seen[here].day) : many ? <><b className={by < 0 ? 'down' : ''}>{sign}{say(Math.abs(by))}{first.value > 0 && ` (${sign}${Math.abs(by / first.value * 100).toFixed(1)}%)`}</b> {since}</> : null}</p>
@@ -210,7 +214,7 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
             onKeyDown={e => { const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (d && many) { e.preventDefault(); setOn(Math.max(0, Math.min(seen.length - 1, (here ?? seen.length - 1) + d))) } }}>
             {w > 0 && <svg width={w} height={H} aria-hidden>
               {many && lines.length > 0 ? <>
-                <path className="grid-line" d={`M${left} 1H${w - SIDE}V${H - 1}H${left}Z${lines.map(l => `M${left} ${l.y}H${w - SIDE}`).join('')}${Array.from({ length: cells - 1 }, (_, i) => `M${left + (w - SIDE - left) * (i + 1) / cells} 1V${H - 1}`).join('')}`} />
+                <path className="grid-line" d={lines.map(l => `M${left} ${l.y}H${w - SIDE}`).join('')} />
                 {lines.map(l => <text key={`${range} ${money} ${l.text}`} x={left - 8} y={l.y + 4} textAnchor="end">{l.text}</text>)}
               </> : <path className="grid-line" d={veiled ? `M1 1H${w - 1}V${H - 1}H1Z${[1, 2, 3].map(i => `M1 ${H * i / 4}H${w - 1}`).join('')}${Array.from({ length: Math.max(0, Math.round(w / 40) - 1) }, (_, i) => `M${w * (i + 1) / Math.round(w / 40)} 1V${H - 1}`).join('')}` : `M0 ${H / 2}H${w}`} />}
               {many && <path ref={hair} className={here === null ? 'hair' : 'hair on'} />}
@@ -218,12 +222,11 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
                 <defs>
                   <pattern id="dust" width={PIX * 4} height={H} patternUnits="userSpaceOnUse"><path d={dust} /></pattern>
                   <linearGradient id="volt" gradientUnits="userSpaceOnUse" x1={left} y1="0" x2={w} y2="0"><stop stopColor="#7a3dff" /><stop offset=".5" stopColor="#2f9bff" /><stop offset="1" stopColor="#5fd6ff" /></linearGradient>
-                  <linearGradient id="haze" gradientUnits="userSpaceOnUse" x1="0" y1={TOP} x2="0" y2={H}><stop stopColor="#7a3dff" stopOpacity=".34" /><stop offset="1" stopColor="#2f9bff" stopOpacity="0" /></linearGradient>
                   <clipPath id="so-far"><rect ref={sofar} width={w} height={H} /></clipPath>
-                  <path ref={fill} id="worth-fill" d={under(smooth(xy), xy, H)} /><path ref={wave} id="worth-line" d={smooth(xy)} />
+                  <path ref={fill} id="worth-fill" d={under(drawn, xy, H)} /><path ref={wave} id="worth-line" d={drawn} />
                 </defs>
                 <use href="#worth-line" className="wave later" />
-                <g clipPath="url(#so-far)"><use href="#worth-fill" fill="url(#haze)" /><use href="#worth-fill" className="dusty" /><use href="#worth-line" className="wave halo" /><use href="#worth-line" className="wave" /><use href="#worth-line" className="wave core" /></g>
+                <g clipPath="url(#so-far)"><use href="#worth-fill" className="dusty" /><use href="#worth-line" className="wave halo" /><use href="#worth-line" className="wave" /><use href="#worth-line" className="wave core" /></g>
               </>}
               {many && !veiled && <Current line={wired} dot={ball} />}
               {!veiled && <><circle ref={glow} className="dotglow" cx={dot[0]} cy={dot[1]} r="10" />

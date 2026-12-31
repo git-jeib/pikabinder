@@ -1,4 +1,4 @@
-import back from './back.jpg'
+import { BACK as back } from './pics'
 import type { Grade } from './saved'
 
 // draws the back of a card as worn as its condition. The same card always gets the same marks

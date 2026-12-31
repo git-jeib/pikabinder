@@ -45,6 +45,8 @@ void main() {
   gl_FragColor = vec4(c * o, pow(f, 2.) * shade * o);
 }`
 
+// LEAN: an open binder never lies fully flat, each half stands up 9 degrees from the spine (5% of the way to closed)
+export const LEAN = Math.PI / 10
 // light, lightning and sparks in the same 3D space as the binder. body: the binder, lid and base: its covers, they hide what's behind them
 export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamera, body: THREE.Object3D, lid: THREE.Mesh, base: THREE.Mesh, light: (power: number) => void) {
   const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' })
@@ -81,12 +83,17 @@ export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamer
     m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false
     m.renderOrder = -1
     scene.add(m)
-    return () => { m.geometry = of.geometry; m.matrixWorld.copy(of.matrixWorld); return m }
+    // the more the front cover is open, the flatter it counts here: standing up from the spine it would cut the light in half
+    const back = new THREE.Matrix4()
+    return () => { m.geometry = of.geometry; m.matrixWorld.copy(of.matrixWorld); if (of === lid) m.matrixWorld.multiplyMatrices(lid.parent!.matrixWorld, back.makeRotationY(-LEAN * Math.min(1, (Math.PI - lid.parent!.rotation.y) / (Math.PI - LEAN)))).multiply(lid.matrix); return m }
   }
   const hides = [ghost(lid, front, false), ghost(base, front, false)], mask = ghost(lid, glow, true)
 
   // solid light that fills the inside, so nothing in there shows until it fades. The cover still hides it
-  const fill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+  // its left side stands up like the cover does
+  const inside = new THREE.PlaneGeometry(1, 1, 2, 1)
+  for (const i of [0, 3]) inside.attributes.position.setZ(i, 1)
+  const fill = new THREE.Mesh(inside, new THREE.ShaderMaterial({
     vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: 'uniform float power; varying vec2 at; void main() { vec2 e = min(at, 1. - at); float o = power * smoothstep(0., .012, e.x) * smoothstep(0., .012, e.y); vec2 m = at - .5; gl_FragColor = vec4(mix(vec3(1., .995, .96), vec3(1., .9, .6), smoothstep(.1, .6, length(m))) * o, o); }',
     uniforms: { power: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -168,7 +175,7 @@ export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamer
       const both = t > 380 && !half // the cover is open: the left side is full of light too
       fill.visible = t < HOLD + 620
       fill.material.uniforms.power.value = fade(t, 620) ** 1.6
-      fill.matrixWorld.copy(body.matrixWorld).multiply(new THREE.Matrix4().compose(v3(both ? 0 : wide / 2 - 10, 0, 6), new THREE.Quaternion(), v3(both ? wide * 2 + 64 : wide + 44, U, 1)))
+      fill.matrixWorld.copy(body.matrixWorld).multiply(new THREE.Matrix4().compose(v3(both ? 0 : wide / 2 - 10, 0, 6), new THREE.Quaternion(), v3(both ? wide * 2 + 64 : wide + 44, U, both ? Math.tan(LEAN) * wide : 0.001)))
       // the whole surface glows, not one spot
       for (let x = both ? -1 : 0; x < 1; x++) for (let y = -1; y <= 1; y++) {
         const p = v3((x + 0.5) * wide, y * U * 0.33, 40)

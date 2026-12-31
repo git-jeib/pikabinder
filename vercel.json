@@ -1,0 +1,42 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "images": {
+    "sizes": [
+      360
+    ],
+    "qualities": [
+      75
+    ],
+    "formats": [
+      "image/webp"
+    ],
+    "minimumCacheTTL": 2678400,
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "pokecottagecdn.com"
+      },
+      {
+        "protocol": "https",
+        "hostname": "pokumon.com"
+      },
+      {
+        "protocol": "https",
+        "hostname": "media.pokumon.com"
+      },
+      {
+        "protocol": "https",
+        "hostname": "assets.tcgdex.net"
+      },
+      {
+        "protocol": "https",
+        "hostname": "tcg.mik.moe"
+      },
+      {
+        "protocol": "https",
+        "hostname": "storage.googleapis.com",
+        "pathname": "^/images\\.pricecharting\\.com/.*$"
+      }
+    ]
+  }
+}

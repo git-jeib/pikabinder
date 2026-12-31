@@ -8,8 +8,8 @@ import { light, useCut } from './cut'
 import { Pokeball } from './Pokeball'
 import { eraIn, ERAS } from './era'
 import { symbolOf } from './symbols'
-import shocked from './shocked.png'
-import sticker from './sticker.png'
+import shocked from './shocked.webp'
+import { STICKER as sticker } from './pics'
 
 export type Found = { b: string; l: string; n: string; s: string; c: string; v: string; u?: string; h?: number; p?: string; q?: number; i?: string[] }
 const MOST = 60 // so many rows at first, and again so many near the end of the list
@@ -32,7 +32,7 @@ export type View = { id: Own; label: string; icon: React.ComponentType }
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches
 
 // the search takes the place of the binder. Choosing a card takes it out, big
-export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, setsOf, find, priced, isOther, onPick, views }: { views: readonly View[]; open: boolean; touch: boolean; sets: string[]; onOpen: (o: boolean) => void; langs: string[]; setsOf: (lang: string, q: string) => string[]; find: (q: string, own: Own, lang: string, set: string, grade: Grade | '', sort: Sort) => T[]; priced: boolean; isOther: (q: string) => boolean; onPick: (c: T, row: HTMLElement) => void }) {
+export function Finder<T extends Found>({ below, open, touch, sets, onOpen, langs, setsOf, find, priced, isOther, onPick, views }: { below?: number; views: readonly View[]; open: boolean; touch: boolean; sets: string[]; onOpen: (o: boolean) => void; langs: string[]; setsOf: (lang: string, q: string) => string[]; find: (q: string, own: Own, lang: string, set: string, grade: Grade | '', sort: Sort) => T[]; priced: boolean; isOther: (q: string) => boolean; onPick: (c: T, row: HTMLElement) => void }) {
   const [q, setQ] = useState(''), [on, setOn] = useState(0), list = useRef<HTMLDivElement>(null)
   const [most, setMost] = useState(MOST), asked = q.trim(), [own, setOwn] = useState<Own>('all'), [lang, setLang] = useState(ANY), [set, setSet] = useState(EACH), [grade, setGrade] = useState<Grade | typeof WORN>(WORN), [order, setSort] = useState<Sort>(PLAIN), sort = priced ? order : PLAIN
   const plain = own === 'all' && lang === ANY && set === EACH && grade === WORN && sort === PLAIN, some = !!asked || !plain
@@ -66,7 +66,7 @@ export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, sets
   return (
     <Dialog.Root modal={false} open={open} onOpenChange={onOpen}>
       <Dialog.Portal>
-        <Dialog.Content className={`finder ${touch ? 'touch' : ''}`} style={touch && free ? { '--from': `${free[0]}px`, '--free': `${free[1]}px` } as React.CSSProperties : undefined} aria-describedby={undefined} onInteractOutside={e => e.preventDefault() /* App.tsx does that, together with the graph */} onCloseAutoFocus={e => e.preventDefault()}>
+        <Dialog.Content className={`finder ${touch ? 'touch' : ''}`} style={touch && free ? { '--from': `${free[0]}px`, '--free': `${free[1]}px` } as React.CSSProperties : below ? { top: below, maxHeight: `calc(100dvh - ${below + 20}px)` } : undefined} aria-describedby={undefined} onInteractOutside={e => e.preventDefault() /* App.tsx does that, together with the graph */} onCloseAutoFocus={e => e.preventDefault()}>
           <Dialog.Title className="sr-only">Search cards</Dialog.Title>
           <label className="ask">
             <Search />

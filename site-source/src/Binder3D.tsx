@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { energy } from './energy'
+import { energy, LEAN } from './energy'
 import { slow, tooSlow } from './slow'
 import { createPortal } from 'react-dom'
 import * as THREE from 'three'
@@ -11,7 +11,7 @@ import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRe
 // placed in the same 3D space, so the pictures stay sharp and never need to be copied into the model.
 // 1 unit in the model = 1 pixel on screen.
 // GAP: between the pockets, and around them (same numbers as --g and the padding of .page in binder.css)
-const GUTTER = 11, EDGE = 17, COVER = 14, TILT = -0.1, PAD = 70, GAP = 6, FOV = 20, INNER = 2
+const GUTTER = 11, EDGE = 22, COVER = 18, TILT = -0.1, PAD = 70, GAP = 6, FOV = 20, INNER = 2
 // SPINE: where the covers meet the spine; CORNER: roundness of the outer corners; SHUT: how high the front cover lies when closed
 // BEND: how far the page folds at each pocket seam; LAND: the part of the turn where the page hits the other side
 export const TURN_MS = 950, SLIP_MS = 260 // SLIP: the simple one for slow phones, see .page+.page in binder.css
@@ -20,7 +20,7 @@ const SPINE = 32, CORNER = 30, SHUT = 60, TAPE = 2
 // a soft wall stands around each cover, half as high as the closed binder is thick; the zipper runs where the two walls meet.
 // START: how far from the spine the zipper begins; SHOW: how the closed binder is turned, so its side can be seen
 // RIM: the yellow cover sticks out this far past the black fabric wall
-const RIM = 4, WALL = SHUT / 2, START = 12, SHOW = { x: -0.12, y: -0.4 }
+const RIM = 7, WALL = SHUT / 2, START = 12, SHOW = { x: -0.12, y: -0.4 }
 export const ZIP_MS = 850
 // how fast the slider goes when it opens by itself: a tug, it gets stuck for a moment, then it rips open
 const pace = (zip: number) => (zip > 0.74 ? 1.3 : zip > 0.68 ? 0.28 : 2.1)
@@ -41,17 +41,19 @@ export const ZOOM = 1.1
 export const zoomed = (w: number, area: number, low: number, cols: number, scale: number) => {
   const gaps = GAP * (cols + 1), rim = EDGE + TAPE + GAP
   area /= 1.035 // the pages lie a bit closer to the camera, so they look bigger
+  if (cols > 2) low = low / 1.035 - 6 // and their outer edges even more, plus some room below the menu
   const wide = (area - 4 - scale * (gaps + view(cols) + GUTTER + EDGE + TAPE - rim * 2)) / cols
   return Math.max(w, Math.min(w * ZOOM, wide, (low - 8 - scale * (gaps + (EDGE + TAPE) * 2 - rim)) / cols / 1.397))
 }
 // two pages next to each other: each gets half of the screen
 export const halved = (w: number, area: number, cols: number, scale: number) => Math.min(w, (area / 2 / 1.035 - 8 - scale * (GUTTER + GAP * (cols + 1) + EDGE + RIM)) / cols)
 // how far the open binder really reaches above and below its middle on screen: it leans back, so the top is further away
-export const reaches = (w: number, cols: number, scale: number, tall: number) => {
-  const half = (pageSize(w, cols).ph / 2 + EDGE) * scale, far = cameraZ(tall)
+// spread: with two pages the outer edges stand up toward u, so they look bigger
+export const reaches = (w: number, cols: number, scale: number, tall: number, spread: number) => {
+  const { pw, ph } = pageSize(w, cols), half = (ph / 2 + EDGE) * scale, far = cameraZ(tall), rise = spread * (GUTTER + pw + EDGE) * Math.sin(LEAN / 2) * scale
   const reach = (y: number, z: number) => Math.abs(y * Math.cos(TILT) - z * Math.sin(TILT)) * far / (far - y * Math.sin(TILT) - z * Math.cos(TILT))
-  const up = reach(half, WALL * scale)
-  return { up, height: up + Math.max(reach(-half, WALL * scale), reach(-half, -COVER * scale)) }
+  const up = reach(half, WALL * scale + rise)
+  return { up, height: up + Math.max(reach(-half, WALL * scale + rise), reach(-half, rise - COVER * scale)) }
 }
 
 // how far the binder reaches right of the middle of the screen; the opened cover on the left reaches 3x as far
@@ -117,7 +119,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
   const api = useRef<{ size: (s: Size) => void; set: (done: number) => void; turn: (d: number) => void; fold: (shut: boolean, now: boolean) => void; zip: (zipped: boolean, now: boolean) => void; stop: () => void } | null>(null)
   const { pw, ph } = pageSize(w, cols)
   // the stage is exactly as high as the binder on screen, so the space around it is exact too
-  const { up, height } = reaches(w, cols, scale, tall)
+  const { up, height } = reaches(w, cols, scale, tall, spread)
 
   // built once; a new size only moves and reshapes the parts, so it can follow the menu while it slides
   useLayoutEffect(() => {
@@ -250,7 +252,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (k) strips[k - 1].g.add(g)
       const m = add(new THREE.BoxGeometry(1, 1, 1), black, 0, 0, 0, g), f = new CSS3DObject(els[2 + k]), b = new CSS3DObject(els[4 + cols - k])
       m.castShadow = false
-      m.visible = !lite // black on black, between its two sides. Without it the binder doesn't have to be drawn again while a page turns
+      m.visible = false // black on black, between its two sides. Without it the binder doesn't have to be drawn again while a page turns
       f.position.z = 1
       b.position.z = -1
       b.rotation.y = Math.PI
@@ -404,7 +406,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     }
     let lit = false, wasAt = 0, shake = 0
     // the cover is pushed up a bit by what's inside while the zipper opens
-    const bulge = (e: number) => { wing.rotation.y = Math.PI * e - 0.075 * Math.sin((Math.PI / 2) * (1 - zip)) * (lit || fold < 1 ? e : 0) }
+    const bulge = (e: number) => { wing.rotation.y = LEAN + (Math.PI - LEAN) * e - 0.075 * Math.sin((Math.PI / 2) * (1 - zip)) * (lit || fold < 1 ? e : 0) }
 
     // fold: 0 = open, 1 = closed. The front cover folds over the pages and grows by the width of the spine
     let fold = 0, foldTo = 0, last = 0, turned = 0
@@ -437,8 +439,10 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     // stack: how many pages lie on the left (0 to 1, and below 0 there is none, only the cover); it changes softly while the page moves over
     const NOTHING = -7 / 24
     let pile = NOTHING, pileTo = NOTHING
+    // the edges of the pages below stick out a bit: 1 to 3 of them, see .page in binder.css
+    const seen = [0, 0], edges = (k: number, n: number) => { if (seen[k] !== n) { seen[k] = n; els[k].dataset.under = `${n}` } }
     const heap = (v: number) => {
-      stacks.forEach((s, k) => { s.h = Math.max(0.1, 7 + 24 * (k ? 1 - Math.max(0, v) : v)); s.m.visible = s.h > 1; s.m.scale.z = s.h; s.m.position.z = s.h / 2; s.top.position.z = s.h })
+      stacks.forEach((s, k) => { s.h = Math.max(0.1, 7 + 24 * (k ? 1 - Math.max(0, v) : v)); s.m.visible = s.h > 1; s.m.scale.z = s.h; s.m.position.z = s.h / 2; s.top.position.z = s.h; edges(k, Math.round(1 + 2 * THREE.MathUtils.clamp(k ? 1 - v : v, 0, 1))) })
     }
     const set = (v: number) => {
       pileTo = v < 0 ? NOTHING : v
@@ -505,7 +509,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         const p = Math.min(1, (t - start) / TURN_MS), u = Math.min(1, p / LAND), v = Math.max(0, (p - LAND) / (1 - LAND))
         const w = u ** 1.35, c = 0.5 - 0.5 * Math.cos(Math.PI * w), e = c + (w * w - c) * 0.35, hop = v * (1 - v) ** 2, a = spin > 0 ? e : 1 - e
         const bend = BEND * Math.sin(2 * Math.PI * u) - hop * 0.12
-        leaf.rotation.y = -Math.PI * a + Math.sign(spin) * hop * 0.04
+        leaf.rotation.y = (LEAN - Math.PI) * a + Math.sign(spin) * hop * 0.04
         for (const s of strips.slice(1)) s.g.rotation.y = -Math.sign(spin) * bend * (cols === 2 ? 1.7 : 1)
         strips.reduce((turned, { g }, k) => {
           const angle = turned + g.rotation.y, dark = 0.5 * (1 - Math.abs(Math.cos(angle)))
@@ -516,15 +520,18 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         shade(0, 0.55 * Math.max(0, -Math.cos(Math.PI * a)))
         shade(1, 0.55 * Math.max(0, Math.cos(Math.PI * a)))
         jolt = -Math.sign(spin) * hop * 0.075 // the whole binder rocks a little when the page lands
-        leaf.position.z = stacks[1].h * (1 - a) + stacks[0].h * a + 2 + Math.sin(Math.PI * a) * 8
+        // it lands exactly on the raised left half, so nothing jumps when it becomes a normal page
+        const l = stacks[0].h
+        leaf.position.x = a * (l * Math.sin(LEAN) - SPINE * (1 - Math.cos(LEAN)))
+        leaf.position.z = stacks[1].h * (1 - a) + (l * Math.cos(LEAN) - SPINE * Math.sin(LEAN)) * a + 0.5 + Math.sin(Math.PI * a) * 9.5
         busy = true
         if (p === 1) { spin = 0; jolt = 0; busy = false }
       }
-      if (pile !== pileTo) { pile = Math.abs(pileTo - pile) < 0.002 ? pileTo : pile + (pileTo - pile) * 0.09; heap(pile); moved = !lite || pile === pileTo; busy = true }
-      if (jolt || shake) moved = true
-      binder.rotation.set(TILT + Math.abs(jolt) * 0.5 + SHOW.x * turned, jolt + SHOW.y * turned + (Math.random() - 0.5) * 0.02 * shake, (Math.random() - 0.5) * 0.014 * shake)
+      if (pile !== pileTo) { pile = Math.abs(pileTo - pile) < 0.002 ? pileTo : pile + (pileTo - pile) * 0.09; heap(pile); moved = pile === pileTo; busy = true }
+      if (shake) moved = true
+      binder.rotation.set(TILT + Math.abs(jolt) * 0.5 + SHOW.x * turned, jolt + SHOW.y * turned - (LEAN / 2) * apart * (1 - turned) + (Math.random() - 0.5) * 0.02 * shake, (Math.random() - 0.5) * 0.014 * shake)
       if (shake) { shake = shake < 0.04 ? 0 : shake * 0.86; busy = true }
-      const only = lite && !!spin && !jolt && !shake && fold === foldTo && zip === zipTo && drawn
+      const only = !!spin && !jolt && !shake && fold === foldTo && zip === zipTo && drawn
       clock(t, busy)
       if (!only) keepUp(busy)
       // too slow: the shadows only follow every second picture, or at the end
@@ -606,7 +613,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     api.current = {
       size,
       set,
-      turn: d => { spin = d; start = 0; leaf.visible = true; leaf.rotation.y = d > 0 ? 0 : -Math.PI; for (const s of strips.slice(1)) s.g.rotation.y = 0; wake() },
+      turn: d => { spin = d; start = 0; leaf.visible = true; leaf.rotation.y = d > 0 ? 0 : LEAN - Math.PI; for (const s of strips.slice(1)) s.g.rotation.y = 0; wake() },
       fold: (v, now) => { if (quick() && !now) return jump(v); foldTo = v ? 1 : 0; last = 0; if (calm || now) { fold = foldTo; pose() } wake() },
       zip: (v, now) => { if (quick() && !now && !v) return; if (!v && fold === 1) { lit = true; if (zip === 1) wasAt = TOP } zipTo = v ? 1 : 0; host.classList.toggle('sealed', fold === 1 && v); zipLast = 0; if (calm || now) { zip = zipTo; pull() } wake() },
       stop: () => { spin = 0; jolt = 0; leaf.visible = false; shade(0, 0); shade(1, 0); wake() },
