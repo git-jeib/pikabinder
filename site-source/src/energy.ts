@@ -1,3 +1,4 @@
+import { LEAN } from './settings'
 import * as THREE from 'three'
 
 type V = THREE.Vector3
@@ -45,8 +46,6 @@ void main() {
   gl_FragColor = vec4(c * o, pow(f, 2.) * shade * o);
 }`
 
-// LEAN: an open binder never lies fully flat, each half stands up 9 degrees from the spine (5% of the way to closed)
-export const LEAN = Math.PI / 10
 // light, lightning and sparks in the same 3D space as the binder. body: the binder, lid and base: its covers, they hide what's behind them
 export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamera, body: THREE.Object3D, lid: THREE.Mesh, base: THREE.Mesh, light: (power: number) => void) {
   const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' })

@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import { Check, Plus, Share as ShareIcon } from 'lucide-react'
 import { Edit, type At } from './Edit'
 import { Solid } from './Solid'
+import { FLY_MS, OUT_MS } from './settings'
 import { cut, full, GRADES, type Grade, type Item, type Money, type Saved } from './saved'
 import { Change, Way } from './Rise'
 import type { Rise } from './market'
@@ -14,12 +15,22 @@ import { Like } from './Like'
 export type Shown = { l: string; n: string; s: string; c: string; v: string; u?: string; w?: string; g?: string[]; h?: number; p?: string; x?: number; r?: string; a?: string; f?: string; i?: string[] }
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches
 
+const slid = [{ transform: 'none' }, { transform: 'translateY(-102%)', opacity: 1, filter: 'none' }]
+const inSleeve = (from: HTMLElement) => from.querySelector<HTMLElement>('.sleeve > img, .sleeve > .nopic')
+// it starts right at the tap, before the big card is made: that's heavy, and this keeps moving meanwhile
+export const slideOut = (from: HTMLElement) => {
+  const small = inSleeve(from), layer = from.closest<HTMLElement>('.layer')
+  if (!small || calm()) return
+  from.style.zIndex = '6' // above the pockets around it
+  layer?.style.setProperty('overflow', 'visible', 'important') // the top row leaves the page
+  return small.getAnimations().find(a => a.id === 'out') ?? small.animate(slid, { id: 'out', duration: OUT_MS, easing: 'cubic-bezier(.3,0,.3,1)', fill: 'forwards' })
+}
+
 // the card slides up out of its sleeve, still inside the 3D binder, and from there flies to the middle of the screen
 function Flight({ card, id, grade, from, back, onZoom, onSwipe, onGone }: { onSwipe: () => void; onZoom: (z: boolean) => void; card: Shown; id?: string; grade?: Grade | null; from: HTMLElement; back: boolean; onGone: () => void }) {
   const big = useRef<HTMLDivElement>(null), [broken, setBroken] = useState(false), [over, setOver] = useState(false)
   const flip = (id || card.w) && card.u && !broken ? () => setOver(o => !o) : undefined
-  const pic = useRef(from.querySelector<HTMLElement>('.sleeve > img, .sleeve > .nopic, .thumb')), flat = !!pic.current?.matches('.thumb') // from the search: no sleeve to come out of
-  const slid = [{ transform: 'none' }, { transform: 'translateY(-102%)', opacity: 1, filter: 'none' }]
+  const pic = useRef(inSleeve(from) ?? from.querySelector<HTMLElement>('.thumb')), flat = !!pic.current?.matches('.thumb') // from the search: no sleeve to come out of
   // how the big card has to be moved and scaled to lie exactly on the small one
   const onto = () => {
     const el = big.current!, b = el.getBoundingClientRect(), r = pic.current!.getBoundingClientRect()
@@ -30,17 +41,15 @@ function Flight({ card, id, grade, from, back, onZoom, onSwipe, onGone }: { onSw
     const el = big.current!, small = pic.current, layer = from.closest<HTMLElement>('.layer')
     let off = false, up: Animation | undefined
     if (small) {
-      from.style.zIndex = '6' // above the pockets around it
-      if (layer) layer.style.setProperty('overflow', 'visible', 'important') // the top row leaves the page
       if (calm()) small.style.visibility = 'hidden'
       else if (flat) { small.style.visibility = 'hidden'; el.animate([{ transform: onto() }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.75,.2,1)' }) }
       else {
         el.style.visibility = 'hidden'
-        up = small.animate(slid, { duration: 400, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' })
-        up.finished.then(() => {
+        up = slideOut(from)
+        up?.finished.then(() => {
           if (off) return
           el.style.visibility = ''; small.style.visibility = 'hidden'
-          el.animate([{ transform: onto() }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.2,.75,.2,1)' })
+          el.animate([{ transform: onto() }, { transform: 'none' }], { duration: FLY_MS, easing: 'cubic-bezier(.2,.75,.2,1)' })
         }).catch(() => {})
       }
     }
@@ -74,7 +83,7 @@ function Flight({ card, id, grade, from, back, onZoom, onSwipe, onGone }: { onSw
       else {
         const now = getComputedStyle(el).transform // it can still be on its way
         el.getAnimations().forEach(a => a.cancel())
-        el.animate([{ transform: now === 'none' ? 'none' : now }, { transform: onto() }], { duration: 380, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'forwards' }).finished.then(down, down)
+        el.animate([{ transform: now === 'none' ? 'none' : now }, { transform: onto() }], { duration: FLY_MS, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'forwards' }).finished.then(down, down)
       }
     }
     return () => { off = true }

@@ -8,13 +8,13 @@ import { searcher, isOther } from './search'
 import { eraIn, eraOf } from './era'
 import { foilOf, nickOf } from './nick'
 import { BACK as cardBack, STICKER as sticker } from './pics'
-import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, SLIP_MS, FOLD_MS, unzipMs } from './Binder3D'
-import { slow } from './slow'
+import { Binder3D, fit, halved, zoomed, reaches, span, unzipMs } from './Binder3D'
+import { AT_ONCE, BAR, FOLD_MS, NEXT_AT, PAGES, PC, PHONE, SMALLER, TURN_MS } from './settings'
 import { useLikes } from './likes'
 import { Cover } from './Cover'
 import { Finder, CONDS, PLAIN, SORTS, WORN, type Sort, type View } from './Finder'
 import { choice, MOVES, Panel, SHORT } from './Drill'
-import { BigCard } from './BigCard'
+import { BigCard, slideOut } from './BigCard'
 import { Controls, KEY } from './Controls'
 import { Pokeball } from './Pokeball'
 import { Title } from './Title'
@@ -109,9 +109,9 @@ function Pocket({ c }: { c: Card }) {
   )
 }
 
-const Page = memo(function Page({ cards, column, per = 9, over, way, state = '', children }: { state?: 'own' | 'wait' | 'own slip' | ''; way?: number; over?: React.ReactNode; cards?: Card[]; per?: number; column?: number; children?: React.ReactNode }) {
+const Page = memo(function Page({ cards, column, per = 9, over, children }: { over?: React.ReactNode; cards?: Card[]; per?: number; column?: number; children?: React.ReactNode }) {
   return (
-    <div className={`page ${cards?.[0]?.j ? 'big' : ''} ${state}`} inert={state === 'wait'} style={way ? { '--way': `${way * 100}%` } as React.CSSProperties : undefined}>
+    <div className={`page ${cards?.[0]?.j ? 'big' : ''}`}>
       {/* a strip of the turning page only needs its own column of cards */}
       {cards?.map((c, i) => column !== undefined && !c.j && i % Math.sqrt(per) !== column ? <i key={i} /> : <Pocket key={`${c.u ?? c.n}${c.v}${i}`} c={c} />)}
       {/* pockets without a card are still there */}
@@ -150,10 +150,6 @@ const wasDouble = () => { try { return localStorage.getItem(DOUBLE) !== '0' } ca
 // what the empty search shows: popular sets, the newest first
 const SETS = ['30th Celebration', 'Ascended Heroes', 'Prismatic Evolutions', 'Surging Sparks', '151', 'Celebrations', 'Evolving Skies', 'Vivid Voltage', 'Hidden Fates', 'Evolutions', 'Jungle', 'Base Set']
 
-// space the bar above the binder takes (see .head in binder.css), and what stays free below it
-// on a PC the gap under the bar is only 12px, so the cards get bigger
-const BAR = [86, 40], PC = [66, 40], PHONE = [66, 60]
-
 export default function App() {
   const { saved, mine, check, save, hidden, hide } = useSaved(), cards = useMemo(() => withSaved(saved), [saved])
   // what all caught cards are worth together
@@ -186,7 +182,7 @@ export default function App() {
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = (f: () => void, ms: number) => { const t = setTimeout(f, calm ? 0 : ms); return () => clearTimeout(t) }
     if (shut) { zipLeft.current = 1; setFolded(true); return wait(() => setZipped(true), FOLD_MS + 60) }
     setZipped(false)
-    return wait(() => setFolded(false), zipped && !slow() ? unzipMs(zipLeft.current) + 40 : 0)
+    return wait(() => setFolded(false), zipped ? unzipMs(zipLeft.current) + 40 : 0)
   }, [shut]) // eslint-disable-line react-hooks/exhaustive-deps
   const [width, setWidth] = useState(1000)
   const [[wide, tall], setWin] = useState([innerWidth, innerHeight])
@@ -235,7 +231,7 @@ export default function App() {
     return () => cancelAnimationFrame(frame)
   }, [two])
   const phone = cols === 2, [HEAD, FOOT] = phone ? PHONE : touch ? BAR : PC, room = tall - HEAD - FOOT
-  const scale = phone ? 0.62 : touch ? 0.85 : 1
+  const scale = phone ? SMALLER.phone : touch ? SMALLER.tablet : 1
   const plain = Math.max(60, Math.min(fit(width, room, cols, scale), 340))
   const alone = zoomed(plain, width, phone ? room - 8 : tall - HEAD, cols, scale) / scale
   const w = spread ? alone + (halved(alone * scale, width, cols, scale) / scale - alone) * spread : alone
@@ -245,9 +241,6 @@ export default function App() {
   const over = Math.max(0, reaches(w, cols, scale, tall, spread).height - room) // how much of the free space below the binder it takes
 
   const [tip, setTip] = useState('') // the tip about turning pages: on, or off while it fades
-  // slow phones: the new page just slides over the old one. from: the old one
-  const [slip, setSlip] = useState<{ from: number; d: number } | null>(null)
-  useEffect(() => { if (!slip) return; const t = setTimeout(() => setSlip(null), SLIP_MS + 40); return () => clearTimeout(t) }, [slip])
   const go = useCallback((d: number) => {
     if (shut) { if (d > 0) setShut(false); return }
     if (folded || aside) return // still unzipping, or the binder isn't there now
@@ -256,15 +249,20 @@ export default function App() {
     if (d < 0 && !canPrev) { setTurn(null); return setShut(true) } // before the first page: close the binder
     if (d > 0 && !canNext) return
     setAt(two ? (i + d) * 2 : i + d)
-    const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, simple = scale < 1 && slow()
-    setTurn(calm || simple ? null : { from: i, d })
-    if (simple && !calm) setSlip({ from: i, d })
-  }, [i, two, canNext, canPrev, shut, folded, aside, tip, scale])
+    setTurn(matchMedia('(prefers-reduced-motion:reduce)').matches ? null : { from: i, d })
+  }, [i, two, canNext, canPrev, shut, folded, aside, tip])
   const [filter, setFilter] = useState(false) // the menu is open
   const openSearch = useCallback(() => { setGraph(false); setFinding(o => !o) }, []), openFilter = useCallback(() => setFilter(true), [])
   // the card that's taken out of the binder, and its pocket
   const [out, setOut] = useState<{ i: number; from: HTMLElement } | null>(null)
-  const take = (el: HTMLElement) => { setOut({ i: +el.dataset.card!, from: el }) }
+  const taking = useRef(false)
+  const take = (el: HTMLElement) => {
+    if (taking.current) return
+    taking.current = true
+    slideOut(el)
+    // two pictures of the screen later it's really moving, then the big card is made
+    requestAnimationFrame(() => requestAnimationFrame(() => { taking.current = false; setOut({ i: +el.dataset.card!, from: el }) }))
+  }
   // a link to a card: turn to its page and take it out there
   const [goal, setGoal] = useState(FIRST)
   useEffect(() => {
@@ -335,12 +333,31 @@ export default function App() {
     }, 60)
     return () => clearTimeout(t)
   }, [pages, p, two, turn, dots])
-  // the sharp pictures of the cards u see now, only loaded, so a card is sharp right away when u take it out
+  // the binder loads 5 pages at a time, and the next 5 when u are on the 4th. Bit by bit: 2 pictures at once, the nearest page first,
+  // and it waits while a page turns. Only loaded, not unpacked
+  const loaded = useRef(new Set<string>())
   useEffect(() => {
-    if (folded || turn || dots > 360) return
+    if (folded || turn) return
+    const at = p % PAGES, list = pages.slice(p, p - at + (at + +two >= PAGES - NEXT_AT ? PAGES * 2 : PAGES)).flat().map(c => c.j ? c.u : light(c.u, dots)).filter(u => u && !loaded.current.has(u)) as string[]
+    let on = true
+    const next = () => {
+      const u = on && list.shift()
+      if (!u) return
+      const i = new Image()
+      i.referrerPolicy = 'no-referrer'; i.fetchPriority = 'low'
+      if (u.includes('#cut=')) i.crossOrigin = 'anonymous' // asked the same way as in cut.ts, else it's loaded twice
+      i.onload = i.onerror = () => { loaded.current.add(u); next() }
+      i.src = u
+    }
+    const t = setTimeout(() => { for (let k = 0; k < AT_ONCE; k++) next() }, 500)
+    return () => { on = false; clearTimeout(t) }
+  }, [pages, p, two, turn, dots, folded])
+  // the sharp pictures of the cards u see now, only loaded, so a card is sharp right away when u take it out. Not on phones: there only the card u tap gets its big picture
+  useEffect(() => {
+    if (folded || turn || touch || dots > 360) return
     const t = setTimeout(() => pages.slice(Math.max(0, p - +two), p + 1).flat().forEach(c => { if (light(c.u, dots) !== c.u) { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.src = c.u! } }), 900)
     return () => clearTimeout(t)
-  }, [pages, p, two, turn, dots, folded])
+  }, [pages, p, two, turn, dots, folded, touch])
 
   const arrow = (d: number) => (
     <button className="sr-only" disabled={d > 0 ? !canNext && !shut : shut} onClick={() => go(d)} aria-label={d > 0 ? (shut ? 'Open the binder' : 'Next page') : 'Previous page'} />
@@ -410,7 +427,6 @@ export default function App() {
 
   // while a page turns: the old and new pages lie flat, and one two-sided page moves over the rings
   const from = turn ? turn.from : i, low = Math.min(i, from), high = Math.max(i, from)
-  const simple = scale < 1 && slow(), slides = !simple ? '' : slip ? 'own slip' : 'own'
   const done = low ? Math.min(1, i / flips) : -1 // -1: no page lies on the left yet, also while the first one is still turning
   const which = lang === 'All' ? '' : lang + ' '
   const none = useMemo(() => grade !== WORN ? (
@@ -530,10 +546,8 @@ export default function App() {
                 cue={hint && <span className="cue"><Say>Unzip me!</Say><Hand /></span>}
                 onUnzip={(left, x, y) => { zipLeft.current = left; sparks(x, y); setShut(false) }}
                 width={width} tall={tall} w={w} spread={spread} done={done} turn={low === high ? null : turn}
-                left={!low ? two ? <Controls onSearch={openSearch} onFilter={openFilter} /> : null : two ? [slip && slip.from > 0 && slip.from !== low && <Page key={`${swap} ${slip.from}`} cards={pages[slip.from * 2 - 1]} per={per} state="own" />, <Page key={`${swap} ${low}`} cards={pages[low * 2 - 1]} per={per} way={slip?.d} state={slides} />] : <Rear cards={pages[low - 1]} per={per} />}
-                right={[slip && slip.from !== high && <Page key={`${swap} ${slip.from}`} per={per} cards={pages[two ? slip.from * 2 : slip.from]} state="own" />, <Page key={`${swap} ${high}`} per={per} cards={pages[two ? high * 2 : high]} over={memo} way={slip?.d} state={slides}>{pages.length ? undefined : none}</Page>,
-                  /* the next one is already drawn, just outside, so it can slide in right away */
-                  simple && !slip && !folded && !out && canNext && <Page key={`${swap} ${high + 1}`} per={per} cards={pages[two ? high * 2 + 2 : high + 1]} state="wait" />]}
+                left={!low ? two ? <Controls onSearch={openSearch} onFilter={openFilter} /> : null : two ? <Page key={`${swap} ${low}`} cards={pages[low * 2 - 1]} per={per} /> : <Rear cards={pages[low - 1]} per={per} />}
+                right={<Page key={`${swap} ${high}`} per={per} cards={pages[two ? high * 2 : high]} over={memo}>{pages.length ? undefined : none}</Page>}
                 front={turn ? k => <Page cards={pages[two ? low * 2 : low]} per={per} column={k} /> : undefined}
                 back={turn ? k => two ? <Page cards={pages[low * 2 + 1]} per={per} column={k} /> : <Rear cards={pages[low]} per={per} column={k} /> : undefined}
               /></Dots>

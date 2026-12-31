@@ -1,5 +1,5 @@
 /* the binder itself; everything around it is shadcn/ui */
-:root{--yel:#ffd21f;--yel2:#f5b800;--primary:#ffd21f;--primary-foreground:#2b2100;--g:6px;--c:0px}
+:root{--hover:.15s ease-in;--yel:#ffd21f;--yel2:#f5b800;--primary:#ffd21f;--primary-foreground:#2b2100;--g:6px;--c:0px}
 /* the background: dark outer space */
 body{background:#05060f}
 main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolation:isolate;background:radial-gradient(60vmax 38vmax at 8% 80%,#3a1f6e59,#0000 70%),radial-gradient(55vmax 40vmax at 92% 6%,#123f7a59,#0000 70%),#05060f}
@@ -58,9 +58,9 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 /* the space below the binder */
 .foot{position:relative;flex:none;width:100%;margin-bottom:auto}
 /* the menu: which cards, and one row that leads to the languages */
-.menu{z-index:50;width:216px;max-height:var(--radix-dropdown-menu-content-available-height);overflow-y:auto;padding:6px;border-radius:14px;background:#141a30;color:#e6e9f5;font-size:14px;box-shadow:0 12px 34px #0009,inset 0 0 0 1px #ffffff1f;transform-origin:var(--radix-dropdown-menu-content-transform-origin);animation:menu .15s ease-in}
+.menu{z-index:50;width:216px;max-height:var(--radix-dropdown-menu-content-available-height);overflow-y:auto;padding:6px;border-radius:14px;background:#141a30;color:#e6e9f5;font-size:14px;box-shadow:0 12px 34px #0009,inset 0 0 0 1px #ffffff1f;transform-origin:var(--radix-dropdown-menu-content-transform-origin);animation:menu var(--hover)}
 @keyframes menu{from{opacity:0;transform:translateY(-6px) scale(.97)}}
-.menu .item{display:flex;align-items:center;gap:9px;min-height:34px;padding:0 10px;border-radius:9px;cursor:pointer;outline:0;transition:background-color .15s ease-in}
+.menu .item{display:flex;align-items:center;gap:9px;min-height:34px;padding:0 10px;border-radius:9px;cursor:pointer;outline:0;transition:background-color var(--hover)}
 .menu .item[data-highlighted]{background:#ffffff14}.menu .item[data-state=checked]{background:#ffffff1f}
 .menu svg{flex:none;width:16px;height:16px;stroke-width:1.5}
 .menu .pika{width:20px;height:auto;margin:0 -2px;stroke-width:1.2}
@@ -116,12 +116,6 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 /* the pictures of the next pages, ready before they're needed: see nearby in App.tsx */
 .readied{position:absolute;left:0;top:0;aspect-ratio:63/88;opacity:.003;pointer-events:none;will-change:opacity}.readied img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
 .sheet.front,.sheet.back{will-change:transform}
-/* slow phones: the new page slides over the old one. It takes SLIP_MS in Binder3D.tsx */
-.sheet:has(>.page+.page){overflow:clip}
-.page.own,.page.wait{position:absolute;inset:0;will-change:transform}
-.page.wait{transform:translateX(100%)}
-.page.slip{z-index:6}.page+.page.slip{animation:slip .26s cubic-bezier(.2,.7,.2,1) both}
-@keyframes slip{from{transform:translateX(var(--way,100%))}}
 .pocket{width:var(--w);margin:0}
 .sleeve{position:relative;aspect-ratio:63/88;padding:3px;border-radius:3px;background:linear-gradient(135deg,#ffe15c,var(--yel) 45%,var(--yel2));box-shadow:0 2px 6px #000a,inset 0 0 0 1px #0000001f}
 /* one clear plastic sheet: straight pockets, neighbours share one thin melted seam */
@@ -147,11 +141,11 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .empty img{position:relative;left:.95em;width:9em;height:auto;margin-bottom:1em;filter:drop-shadow(0 3px 5px #0008)}
 .empty b{font-size:1.5em;font-weight:600;line-height:1.3;color:#f4f4f5}
 .empty p{max-width:18em;margin-top:.4em;text-wrap:balance;overflow-wrap:anywhere}
-.empty button{margin-top:1.4em;padding:.6em 1.4em;border-radius:99px;background:#ffffff1c;color:#fff;cursor:pointer;transition:background .15s ease-in}
+.empty button{margin-top:1.4em;padding:.6em 1.4em;border-radius:99px;background:#ffffff1c;color:#fff;cursor:pointer;transition:background var(--hover)}
 .empty button:hover{background:#ffffff30}
 @keyframes appear{from{opacity:0}}
 /* one card, taken out of its sleeve: big in front of the dark binder. It gets dark when the card has left the sleeve */
-.dark{position:fixed;inset:0;z-index:60;background:#04061af0;animation:appear .4s .32s ease-out both}
+.dark{position:fixed;inset:0;z-index:60;background:#04061af0;animation:appear .3s .16s ease-out both}
 /* nobody sees the astronaut behind it, so it waits */
 body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!important}
 .dark.gone{animation:none;opacity:0;transition:opacity .34s ease-in}
@@ -193,7 +187,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .edits .bigcard{width:min(76vh*63/88,430px,44vw)}
 /* the holo of cards whose real pattern is known */
 .holo{position:absolute;inset:0;mix-blend-mode:hard-light}.holo canvas{display:block;width:100%;height:100%}
-.facts{height:210px;width:min(300px,38vw);font-size:15px;line-height:1.45;animation:facts .4s .62s ease-out both}
+.facts{height:210px;width:min(300px,38vw);font-size:15px;line-height:1.45;animation:facts .3s .4s ease-out both}
 .edits .facts{width:min(420px,38vw)}
 .gone .facts{animation:none;opacity:0;transition:opacity .16s}
 @keyframes facts{from{opacity:0;transform:translateY(10px)}}
@@ -240,7 +234,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .price input{flex:1;min-width:0;padding:0 12px 0 6px;border:0;border-radius:10px;outline-offset:0;background:none;font-size:16px;user-select:text}.price input::placeholder{color:#9aa1bd}
 @media (hover:none){.edit .drop:not(:focus-visible){position:absolute;right:0}}
 /* the short menus: the same white menu as the one of the binder */
-.edit .pick{display:flex;align-items:center;justify-content:space-between;gap:6px;height:36px;padding:0 10px;border-radius:10px;color:#fff;box-shadow:none;transition:background .15s ease-in}.pick svg{width:15px;height:15px;stroke-width:1.6;color:#8f96b2}
+.edit .pick{display:flex;align-items:center;justify-content:space-between;gap:6px;height:36px;padding:0 10px;border-radius:10px;color:#fff;box-shadow:none;transition:background var(--hover)}.pick svg{width:15px;height:15px;stroke-width:1.6;color:#8f96b2}
 .edit .pick[data-state=open]{background:#ffffff1f}
 .grade{flex:none}/* price and condition are one field, with a thin line between them */.grade{display:flex;align-items:center}.grade::before{content:"";width:1px;height:20px;background:#ffffff2e}.grade i{padding-left:12px;font-style:normal;font-size:14px;color:#8f96b2;font-variant-numeric:tabular-nums}.edit .grade .pick{width:80px;height:100%;padding:0 10px 0 12px;color:#dfe3f2;font-size:14px;font-weight:400}.price .pick,.price b{display:flex;align-items:center;flex:none;height:100%;padding:0 10px 0 12px;color:#8f96b2;font-size:13px;font-weight:400}.price b{padding-right:31px}
 .menu.small{z-index:70;width:auto;max-width:min(340px,100vw - 24px);max-height:min(420px,var(--radix-dropdown-menu-content-available-height));scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;min-width:max(var(--radix-dropdown-menu-trigger-width),104px)}.menu.small .item{justify-content:space-between}
@@ -250,7 +244,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .taken .edit .copy,.taken .edit .copy *{touch-action:pan-y}
 .copy em{position:absolute;right:6px;top:0;display:grid;place-items:center;height:44px;color:#ff8f8f;opacity:var(--gone);pointer-events:none}
 .copy span,.worth span{flex:none;width:24px;color:#8f96b2;font-size:13px;font-variant-numeric:tabular-nums}.worth.priced button:not(.yes)::before{inset:0 -4px}
-.edit .drop{display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:10px;color:#a3a9c0;box-shadow:none;opacity:0;pointer-events:none;transition:opacity .15s ease-in}.copy em svg{width:18px;height:18px;stroke-width:1.7}.drop svg{width:15px;height:15px;stroke-width:1.8}
+.edit .drop{display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:10px;color:#a3a9c0;box-shadow:none;opacity:0;pointer-events:none;transition:opacity var(--hover)}.copy em svg{width:18px;height:18px;stroke-width:1.7}.drop svg{width:15px;height:15px;stroke-width:1.8}
 @media (hover:hover){.copy:hover .drop{opacity:.45;pointer-events:auto}.copy .drop:hover{opacity:.8}}.edit .drop:focus-visible{opacity:1;pointer-events:auto}
 .edit .more{flex:none;display:flex;align-items:center;gap:6px;color:#dfe3f2}.more svg{width:18px;height:18px;stroke-width:1.6}
 .like.on:hover{color:#ff8f8f}.do{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}.do button,.edit .do button{height:44px;padding:0 8px;white-space:nowrap;font-size:15px;border-radius:10px;transition:background .2s,color .2s,opacity .2s,visibility .2s}.edit .do .more{padding:0 14px 0 11px;font-size:14px;font-weight:400;color:#a9afc8}.edit .do .more:not(:disabled):hover{color:#dfe3f2}.edit .do .yes{flex:1}.edit .do .same{opacity:0;visibility:hidden}
@@ -282,8 +276,8 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 /* the graph lies above the binder: only the top of the binder still shows. The search hides it */
 .area.below{transform:translateY(calc(var(--peek) + var(--drag,0px)))}[data-drag] .area{transition:none}.aside .tray{z-index:4}
 
-.area.away{opacity:0;visibility:hidden;transition:opacity .15s ease-in,visibility 0s .15s}
-.sum{position:fixed;z-index:1;inset:66px 0 60px;width:min(1120px,100vw - 48px);height:fit-content;margin:auto;color:#fff;font-size:14px;user-select:none;animation:appear .25s .15s ease-in both}
+.area.away{opacity:0;visibility:hidden;transition:opacity var(--hover),visibility 0s .15s}
+.sum{position:fixed;z-index:1;inset:66px 0 60px;width:min(1120px,100vw - 48px);height:fit-content;margin:auto;color:#fff;font-size:14px;user-select:none;animation:appear .25s var(--hover) both}
 @media (prefers-reduced-motion:reduce){.sum{animation:none}}
 .sum .big{display:flex;align-items:center;gap:4px}.sum .big b{font-size:36px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
 .sum .pick,.finder .pick{font-size:13px}.sum .pick{display:flex;align-items:center;gap:4px;height:36px;padding:0 8px;border-radius:10px;color:#a9afc8;font-size:13px;cursor:pointer}.sum .pick:hover,.sum .pick[data-state=open]{background:#ffffff14}
@@ -294,13 +288,13 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .plot circle{fill:#5fd6ff;stroke:#070a1c;stroke-width:2}.plot text{fill:#a9afc8;font-size:11.5px;font-variant-numeric:tabular-nums}
 .ranges{display:grid;margin-top:24px}
 /* the search pop up */
-.finder{position:fixed;z-index:3;left:0;right:0;top:92px;margin-inline:auto;display:flex;flex-direction:column;width:min(720px,100vw - 40px);max-height:calc(100dvh - 112px);color:#fff;font-size:14px;outline:0;animation:appear .15s ease-in}
+.finder{position:fixed;z-index:3;left:0;right:0;top:92px;margin-inline:auto;display:flex;flex-direction:column;width:min(720px,100vw - 40px);max-height:calc(100dvh - 112px);color:#fff;font-size:14px;outline:0;animation:appear var(--hover)}
 .many[aria-pressed=true]{background:#1a2450e0}
 /* which cards and which language */
 .pick span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.pick svg{flex:none}
 
 /* a soft change under the mouse */
-.finder .row,.finder button,.head button,.tray button,.sum .pick{transition:background-color .15s ease-in,color .15s ease-in}
+.finder .row,.finder button,.head button,.tray button,.sum .pick{transition:background-color var(--hover),color var(--hover)}
 @media (hover:hover){.ask button:hover{background:#ffffff1a;color:#fff}}
 .ask{flex:none;display:flex;align-items:center;gap:10px;height:52px;padding:0 6px 0 16px;border-radius:14px;box-shadow:inset 0 0 0 1px #ffffff2e;cursor:text}.ask button{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:99px;color:#a9afc8;cursor:pointer}
 .ask svg{flex:none;width:18px;height:18px;stroke-width:1.5}
@@ -308,7 +302,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .ask span{font-size:12px;color:#a9afc8;font-variant-numeric:tabular-nums}
 .found{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000}
 .row{display:flex;align-items:center;gap:12px;padding:7px 10px 7px 7px;border-radius:10px;cursor:pointer}
-.row[aria-selected=true]{background:#ffffff14}@media (hover:hover){.row:hover{background:#ffffff21}.row:hover .thumb{transform:scale(1.04)}}.thumb{transition:transform .15s ease-in}
+.row[aria-selected=true]{background:#ffffff14}@media (hover:hover){.row:hover{background:#ffffff21}.row:hover .thumb{transform:scale(1.04)}}.thumb{transition:transform var(--hover)}
 .row>div{flex:1;min-width:0}.row b,.row p{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .row b{font-weight:600}.row p{font-size:12.5px;line-height:1.45;color:#b4bad0}
 .row b i{display:inline-block;margin-left:6px;vertical-align:-1.5px;color:#a9afc8}.row b i svg{width:13px;height:13px;stroke-width:1.6}
@@ -333,7 +327,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 @media (max-width:699px){
 .finder.touch{inset:0;width:auto;height:100dvh;max-height:none;padding:calc(var(--from,0px) + 10px + env(safe-area-inset-top)) 12px max(0px,100dvh - var(--from,0px) - var(--free,100dvh))}
 /* the search needs the whole phone */
-.seeking .head,.seeking .tray{opacity:0;visibility:hidden;transition:opacity .15s ease-in}
+.seeking .head,.seeking .tray{opacity:0;visibility:hidden;transition:opacity var(--hover)}
 .touch .nope{flex-direction:column;justify-content:center;flex:1;gap:12px;text-align:center}.touch .nope img{width:120px}
 }
 @media (prefers-reduced-motion:reduce){.finder{animation:none}}
@@ -374,9 +368,9 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .say::before{content:attr(data-text);position:absolute;inset:0;z-index:-1;color:#150d3d;-webkit-text-stroke:.2em #150d3d;stroke-linejoin:round;paint-order:stroke}
 .cue .say{font-size:22px}
 .sky{display:none;max-width:none}
-/* slow phones: the light when it opens, full after 160 ms */
-.flash{position:fixed;inset:0;z-index:40;pointer-events:none;background:radial-gradient(#fffdf5,#ffe699);will-change:opacity;animation:flash .85s linear both}
-@keyframes flash{0%{opacity:0}19%,34%{opacity:1}55%{opacity:.45}100%{opacity:0}}
+/* slow phones: a soft light out of the binder when it opens, instead of the sparks */
+.flash{position:fixed;inset:0;z-index:40;pointer-events:none;background:radial-gradient(closest-side,#fff6d8,#ffe08a99 45%,#ffd54a00);will-change:opacity;animation:flash .8s ease-out both}
+@keyframes flash{0%{opacity:0}22%{opacity:.85}100%{opacity:0}}
 .cue .hand{position:absolute;left:calc(100% + 14px);top:2px;width:30px;height:30px;color:#fff;filter:drop-shadow(0 1px 3px #0009);animation:tug 1.8s ease-in-out infinite}
 @keyframes tug{0%{transform:translateY(-6px);opacity:0}20%{transform:translateY(-6px);opacity:1}70%{transform:translateY(64px);opacity:1}90%,100%{transform:translateY(64px);opacity:0}}
 /* first time open: this tells how to turn the pages, in logo style on top of the darkened cards. It all fades out together */
@@ -408,19 +402,19 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 /* the filters stay quiet: no bold, also when chosen */
 .menu .item,.chip{font-weight:400}.menu .item,.chip{color:#c9cde0}
 .worth button.noprice:not(.yes){color:#8f96b2;font-weight:400}.worth button.noprice:hover{color:#dfe3f2}.worth .noprice~*{font-size:14px;color:#b9bfd4!important}
-.acts .plusone{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px 0 11px;border-radius:10px;font-size:14px;font-weight:400;box-shadow:inset 0 0 0 1px #ffffff2e;transition:background-color .15s ease-in}.acts .plusone:hover{background:#ffffff14}.acts .plusone svg{width:17px;height:17px;stroke-width:1.6}
+.acts .plusone{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px 0 11px;border-radius:10px;font-size:14px;font-weight:400;box-shadow:inset 0 0 0 1px #ffffff2e;transition:background-color var(--hover)}.acts .plusone:hover{background:#ffffff14}.acts .plusone svg{width:17px;height:17px;stroke-width:1.6}
 @media (min-width:700px){.ask button:not(.filters){display:none}.ask{padding-right:8px}}
-.many{transition:background-color .15s ease-in,opacity .15s ease-in}.many:disabled{opacity:.3;cursor:default;background:#0b1230b8}
+.many{transition:background-color var(--hover),opacity var(--hover)}.many:disabled{opacity:.3;cursor:default;background:#0b1230b8}
 .desk:has(.sum),.desk:has(.sum) *{touch-action:none}
 /* with a mouse: the x to remove a copy has its own place, right of the field */@media (hover:hover){.edit:has(.drop){max-width:332px}.edit:has(.drop) .do{margin-right:36px}.edit .drop{flex:none}}
 .edit .pick span{width:auto;color:inherit}
 
-.change-by,.plot text{animation:appear .15s ease-in}
+.change-by,.plot text{animation:appear var(--hover)}
 @media (prefers-reduced-motion:reduce){.change-by,.plot text{animation:none}}
 .plot{position:relative}#dust path{fill:#6f8bff}.dusty{fill:url(#dust);opacity:.26}
 .tag{position:absolute;display:grid;gap:4px;padding:9px 13px 10px;border-radius:8px;background:#04060f;box-shadow:0 8px 24px #0009,inset 0 0 0 1px #ffffff14;font-size:12px;line-height:1.3;color:#c9cee0;white-space:nowrap;pointer-events:none}
 .tag b{font-size:14px;font-weight:500;color:#fff;font-variant-numeric:tabular-nums}
-.hair,.tag{opacity:0;transition:opacity .15s ease-in}.hair.on,.tag.on{opacity:1}.tag.on{animation:appear .15s ease-in}
+.hair,.tag{opacity:0;transition:opacity var(--hover)}.hair.on,.tag.on{opacity:1}.tag.on{animation:appear var(--hover)}
 .plot svg{overflow:visible}.plot .dotglow{stroke:none;opacity:.35;transform-box:fill-box;transform-origin:center;animation:dotglow 1.8s ease-in-out infinite}
 @keyframes dotglow{0%,100%{transform:scale(.75);opacity:.45}50%{transform:scale(1.25);opacity:.15}}
 @media (prefers-reduced-motion:reduce){.plot .dotglow{animation:none}}
@@ -428,33 +422,33 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .row p.of{display:flex;align-items:center;gap:7px}.of span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sets button:has(.slot){display:flex;align-items:center;gap:10px}.slot{display:grid;place-items:center;flex:none;width:32px}.slot .stamp{height:18px}.slot .stamp.code{height:29px;margin:-8px 0}
 .stamp.big{height:17px}.slot .stamp.big{height:23px}
-.sum .eye{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:#a9afc8;cursor:pointer;transition:background-color .15s ease-in,color .15s ease-in}.sum .eye:hover{background:#ffffff14;color:#fff}.sum .eye svg{width:17px;height:17px;stroke-width:1.5}.sum .eye:disabled{opacity:.5}
+.sum .eye{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:#a9afc8;cursor:pointer;transition:background-color var(--hover),color var(--hover)}.sum .eye:hover{background:#ffffff14;color:#fff}.sum .eye svg{width:17px;height:17px;stroke-width:1.5}.sum .eye:disabled{opacity:.5}
 .volts{pointer-events:none}.volts path:nth-child(1){fill:#4a6dff;opacity:.8;filter:blur(4px)}.volts path:nth-child(2){fill:#5fd6ff;filter:blur(.8px)}.volts path:nth-child(3){fill:#fff}
 /* Save only gets a bit lighter under the mouse */
-.edit .do .yes{transition:background-color .15s ease-in,opacity .2s,visibility .2s,scale .15s ease-in}
+.edit .do .yes{transition:background-color var(--hover),opacity .2s,visibility .2s,scale var(--hover)}
 /* simple and modern: flat, with only a faint outline. Rounded rectangles, one quiet color, and they give way a tiny bit when pressed */
-.chip,.many,.tray .chip,.tray .many,.empty button{border-radius:11px}.chip,.many{transition:background-color .15s ease-in,scale .15s ease-in,opacity .15s ease-in}
+.chip,.many,.tray .chip,.tray .many,.empty button{border-radius:11px}.chip,.many{transition:background-color var(--hover),scale var(--hover),opacity var(--hover)}
 .chip:active,.many:active:not(:disabled),.edit .do button:active:not(:disabled),.acts .plusone:active,.empty button:active,.sum .pick:active,.sum .eye:active{scale:.97}
 .menu{border-radius:14px;box-shadow:0 12px 34px #0009,inset 0 0 0 1px #ffffff1f;animation:menu .16s ease-out}.menu .item{border-radius:9px}
 @keyframes menu{from{opacity:0;transform:scale(.96)}}
 .menu[data-state=closed]{animation:menu-out .1s ease-in forwards}@keyframes menu-out{to{opacity:0}}
 .slide{position:relative;display:flex;gap:2px}
 .slide i{position:absolute;top:0;bottom:0;border-radius:10px;background:#ffffff1f}
-.slide button{position:relative;flex:1;justify-content:center;height:36px;padding:0 14px;border-radius:10px;color:#a9afc8;cursor:pointer;transition:color .15s ease-in}.slide button:hover,.slide button[aria-pressed=true]{color:#fff;background:none}
+.slide button{position:relative;flex:1;justify-content:center;height:36px;padding:0 14px;border-radius:10px;color:#a9afc8;cursor:pointer;transition:color var(--hover)}.slide button:hover,.slide button[aria-pressed=true]{color:#fff;background:none}
 .ranges .slide{width:min(420px,100%);margin-inline:auto}
 
 .ask{border-radius:14px}
 .row,.sets button{border-radius:11px}.thumb{border-radius:4px}
 .price,.price input{border-radius:11px}.price .grade .pick{border-radius:0 11px 11px 0}
 .do button,.edit .do button,.worth .yes,.acts .plusone{border-radius:11px}.edit .do .more,.acts .plusone{background:none;box-shadow:inset 0 0 0 1px #ffffff2e}.edit .do .more:not(:disabled):hover,.acts .plusone:hover{background:#ffffff14}.chip,.many{box-shadow:inset 0 0 0 1px #ffffff1f}
-.do button{transition:background-color .15s ease-in,color .15s ease-in,opacity .15s ease-in,visibility .15s ease-in,scale .15s ease-in}
+.do button{transition:background-color var(--hover),color var(--hover),opacity var(--hover),visibility var(--hover),scale var(--hover)}
 .tag{border-radius:10px;background:#141a30;box-shadow:0 8px 24px #0009,inset 0 0 0 1px #ffffff1f}
 /* a row in the menu that opens its own list */
 .drill span{margin-left:auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#a9afc8;font-size:13px}.menu .drill>svg{width:15px;height:15px;margin-right:-3px;color:#8f96b2}
-.drill>svg{transition:transform .15s ease-in}.drill[aria-expanded=true]>svg{transform:rotate(180deg)}.unfold{display:grid;grid-template-rows:1fr;animation:unfold .15s ease-in}@keyframes unfold{from{grid-template-rows:0fr;opacity:0}}.menu .picks{min-height:0;max-height:232px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff33 #0000}.menu .picks .item{padding-left:24px}@media (prefers-reduced-motion:reduce){.unfold{animation:none}.drill>svg{transition:none}}.picks .item{justify-content:space-between}.picks .item>span{margin-left:8px}.picks .item:not([data-state=checked]){color:#c9cde0}
+.drill>svg{transition:transform var(--hover)}.drill[aria-expanded=true]>svg{transform:rotate(180deg)}.unfold{display:grid;grid-template-rows:1fr;animation:unfold var(--hover)}@keyframes unfold{from{grid-template-rows:0fr;opacity:0}}.menu .picks{min-height:0;max-height:232px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff33 #0000}.menu .picks .item{padding-left:24px}@media (prefers-reduced-motion:reduce){.unfold{animation:none}.drill>svg{transition:none}}.picks .item{justify-content:space-between}.picks .item>span{margin-left:8px}.picks .item:not([data-state=checked]){color:#c9cde0}
 .menu .clear{color:#a9afc8}
 .finder .ask~*{margin-top:12px}
-.finder .ask .filters{display:flex;align-items:center;gap:7px;width:auto;height:36px;padding:0 11px;border-radius:10px;font-size:14px;transition:background-color .15s ease-in,color .15s ease-in}.ask .filters svg{width:16px;height:16px}.ask .filters span{font-size:14px;color:inherit}.ask .filters[data-state=open]{background:#ffffff1f;color:#fff}.filters b{display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:6px;background:var(--yel);color:#171200;font-size:12px;font-weight:600}
+.finder .ask .filters{display:flex;align-items:center;gap:7px;width:auto;height:36px;padding:0 11px;border-radius:10px;font-size:14px;transition:background-color var(--hover),color var(--hover)}.ask .filters svg{width:16px;height:16px}.ask .filters span{font-size:14px;color:inherit}.ask .filters[data-state=open]{background:#ffffff1f;color:#fff}.filters b{display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:6px;background:var(--yel);color:#171200;font-size:12px;font-weight:600}
 /* how much a price moved in the last week */
 .way{flex:none;align-self:center;width:18px;height:18px;margin-right:-3px;color:#4ade80}.way.down{color:#ff8f8f}
 .moved,.worth .cost~.moved{color:#8f96b2!important;font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.worth .moved:not(.short){flex-basis:100%;margin-top:-5px}
@@ -467,7 +461,7 @@ body:has(.taken) .astro,body:has(.taken) .astro *{animation-play-state:paused!im
 .panel .tiles .item{justify-content:center;gap:8px;min-width:0;height:34px;padding:0 4px;border-radius:9px;font-size:13px;color:#a9afc8;white-space:nowrap;box-shadow:inset 0 0 0 1px #ffffff14}
 .panel .listed{gap:2px}.panel .listed .item{box-shadow:none;justify-content:flex-start;height:38px;padding:0 12px;font-size:14px}
 .panel .tiles .item[data-highlighted]{color:#fff}.panel .tiles .item[data-state=checked]{color:#fff;background:#ffffff1f}
-.menu .item{transition:background-color .15s ease-in,color .15s ease-in}.panel .tiles .item:focus-visible{outline:2px solid #ffffff80;outline-offset:-2px}.panel .tiles .item:active{scale:.97}
+.menu .item{transition:background-color var(--hover),color var(--hover)}.panel .tiles .item:focus-visible{outline:2px solid #ffffff80;outline-offset:-2px}.panel .tiles .item:active{scale:.97}
 .panel .drill{margin-top:18px;height:38px;padding:0 12px;border-radius:9px;font-size:14px;color:#a9afc8}.panel .drill span{margin-left:2px;font-size:14px;color:#8f96b2}.panel .drill>svg{margin:0 0 0 -4px}.panel .drill[data-highlighted],.panel .drill[aria-expanded=true]{color:#fff}.panel .drill~.drill{margin-top:4px}.panel .drill:last-child{margin-bottom:-6px}.panel .unfold{padding-top:6px}
 @media (pointer:coarse){.panel .tiles .item{height:40px}}
 .facts.opens :is(.name,.kind,.worth){cursor:pointer}

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { energy, LEAN } from './energy'
+import { energy } from './energy'
+import { COVER, EDGE, FOLD_MS, LEAN, RIM, SHOW, SHUT, SPINE, TILT, TURN_MS, ZIP_MS } from './settings'
 import { slow, tooSlow } from './slow'
 import { createPortal } from 'react-dom'
 import * as THREE from 'three'
@@ -11,22 +12,19 @@ import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRe
 // placed in the same 3D space, so the pictures stay sharp and never need to be copied into the model.
 // 1 unit in the model = 1 pixel on screen.
 // GAP: between the pockets, and around them (same numbers as --g and the padding of .page in binder.css)
-const GUTTER = 11, EDGE = 22, COVER = 18, TILT = -0.1, PAD = 70, GAP = 6, FOV = 20, INNER = 2
+const GUTTER = 11, PAD = 70, GAP = 6, FOV = 20, INNER = 2
 // SPINE: where the covers meet the spine; CORNER: roundness of the outer corners; SHUT: how high the front cover lies when closed
 // BEND: how far the page folds at each pocket seam; LAND: the part of the turn where the page hits the other side
-export const TURN_MS = 950, SLIP_MS = 260 // SLIP: the simple one for slow phones, see .page+.page in binder.css
 const BEND = 0.31, LAND = 0.84
-const SPINE = 32, CORNER = 30, SHUT = 60, TAPE = 2
+const CORNER = 30, TAPE = 2
 // a soft wall stands around each cover, half as high as the closed binder is thick; the zipper runs where the two walls meet.
 // START: how far from the spine the zipper begins; SHOW: how the closed binder is turned, so its side can be seen
 // RIM: the yellow cover sticks out this far past the black fabric wall
-const RIM = 7, WALL = SHUT / 2, START = 12, SHOW = { x: -0.12, y: -0.4 }
-export const ZIP_MS = 850
+const WALL = SHUT / 2, START = 12
 // how fast the slider goes when it opens by itself: a tug, it gets stuck for a moment, then it rips open
 const pace = (zip: number) => (zip > 0.74 ? 1.3 : zip > 0.68 ? 0.28 : 2.1)
 // how long that takes from there
 export const unzipMs = (zip: number) => ZIP_MS * (Math.max(0, zip - 0.74) / 1.3 + Math.max(0, Math.min(zip, 0.74) - 0.68) / 0.28 + Math.min(zip, 0.68) / 2.1)
-export const FOLD_MS = 650
 export const pageSize = (w: number, cols: number) => ({ pw: w * cols + GAP * (cols + 1), ph: w * 1.397 * cols + GAP * (cols + 1) })
 // the biggest card that fits, with one page in the middle; scale = how much smaller the binder parts are there
 // how much is in view left of the middle when there's one page: only a bit of the spine, and on phones also the edge of the page before
@@ -444,10 +442,14 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const heap = (v: number) => {
       stacks.forEach((s, k) => { s.h = Math.max(0.1, 7 + 24 * (k ? 1 - Math.max(0, v) : v)); s.m.visible = s.h > 1; s.m.scale.z = s.h; s.m.position.z = s.h / 2; s.top.position.z = s.h; edges(k, Math.round(1 + 2 * THREE.MathUtils.clamp(k ? 1 - v : v, 0, 1))) })
     }
-    const set = (v: number) => {
-      pileTo = v < 0 ? NOTHING : v
-      if (!lite || !slow()) return wake()
-      setTimeout(() => { pile = pileTo; heap(pile); moved = true; wake() }, SLIP_MS + 60) // after the page has moved over
+    const set = (v: number) => { pileTo = v < 0 ? NOTHING : v; wake() }
+    // slow phones get the same movements, only lighter: less dots, shadows that wait, a soft glow instead of sparks, and the 3D part rests while a page turns
+    const light = () => lite && slow()
+    const glow = () => {
+      const g = document.createElement('div')
+      g.className = 'flash'
+      g.onanimationend = () => g.remove()
+      document.body.append(g)
     }
     // every page has its own dark layer on top: changing only that one leaves the cards alone, so it's quick
     const shades = els.map(e => { let d = e.querySelector<HTMLElement>(':scope>.shade'); if (!d) { d = document.createElement('div'); d.className = 'shade'; e.append(d) } return d })
@@ -485,7 +487,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         if (fold === 1 && lit) {
           // the cover comes off: one blast from the inside
           lit = false
-          if (!calm) electric?.burst()
+          if (light()) { electric?.dark(); if (!calm) glow() } else if (!calm) electric?.burst()
         }
         fold = foldTo ? Math.min(1, fold + step) : Math.max(0, fold - step)
         last = t
@@ -519,7 +521,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         }, 0)
         shade(0, 0.55 * Math.max(0, -Math.cos(Math.PI * a)))
         shade(1, 0.55 * Math.max(0, Math.cos(Math.PI * a)))
-        jolt = -Math.sign(spin) * hop * 0.075 // the whole binder rocks a little when the page lands
+        jolt = light() ? 0 : -Math.sign(spin) * hop * 0.075 // the whole binder rocks a little when the page lands
         // it lands exactly on the raised left half, so nothing jumps when it becomes a normal page
         const l = stacks[0].h
         leaf.position.x = a * (l * Math.sin(LEAN) - SPINE * (1 - Math.cos(LEAN)))
@@ -527,7 +529,8 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         busy = true
         if (p === 1) { spin = 0; jolt = 0; busy = false }
       }
-      if (pile !== pileTo) { pile = Math.abs(pileTo - pile) < 0.002 ? pileTo : pile + (pileTo - pile) * 0.09; heap(pile); moved = pile === pileTo; busy = true }
+      if (light() && pile !== pileTo) { pile = pileTo; heap(pile); moved = true; drawn = false }
+      else if (pile !== pileTo) { pile = Math.abs(pileTo - pile) < 0.002 ? pileTo : pile + (pileTo - pile) * 0.09; heap(pile); moved = pile === pileTo; busy = true }
       if (shake) moved = true
       binder.rotation.set(TILT + Math.abs(jolt) * 0.5 + SHOW.x * turned, jolt + SHOW.y * turned - (LEAN / 2) * apart * (1 - turned) + (Math.random() - 0.5) * 0.02 * shake, (Math.random() - 0.5) * 0.014 * shake)
       if (shake) { shake = shake < 0.04 ? 0 : shake * 0.86; busy = true }
@@ -594,28 +597,12 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     grip.addEventListener('pointercancel', letGo)
     grip.addEventListener('click', tap)
 
-    // slow phones: it opens behind a flash over the whole screen, and closes while it's faded out. So nothing heavy ever moves
-    const quick = () => lite && slow() && !calm
-    let jumps = 0, veil: Animation | undefined
-    const jump = (shut: boolean) => {
-      clearTimeout(jumps); veil?.cancel(); lit = false
-      if (fold === +shut) return wake()
-      if (shut) veil = host.animate([{ opacity: 1 }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], 400)
-      else {
-        const flash = document.createElement('div')
-        flash.className = 'flash'
-        flash.onanimationend = () => flash.remove()
-        document.body.append(flash)
-      }
-      jumps = window.setTimeout(() => { fold = foldTo = zip = zipTo = +shut; shake = 0; pull(); pose(); moved = true; wake() }, 170)
-    }
-
     api.current = {
       size,
       set,
       turn: d => { spin = d; start = 0; leaf.visible = true; leaf.rotation.y = d > 0 ? 0 : LEAN - Math.PI; for (const s of strips.slice(1)) s.g.rotation.y = 0; wake() },
-      fold: (v, now) => { if (quick() && !now) return jump(v); foldTo = v ? 1 : 0; last = 0; if (calm || now) { fold = foldTo; pose() } wake() },
-      zip: (v, now) => { if (quick() && !now && !v) return; if (!v && fold === 1) { lit = true; if (zip === 1) wasAt = TOP } zipTo = v ? 1 : 0; host.classList.toggle('sealed', fold === 1 && v); zipLast = 0; if (calm || now) { zip = zipTo; pull() } wake() },
+      fold: (v, now) => { foldTo = v ? 1 : 0; last = 0; if (calm || now) { fold = foldTo; pose() } wake() },
+      zip: (v, now) => { if (!v && fold === 1) { lit = true; if (zip === 1) wasAt = TOP } zipTo = v ? 1 : 0; host.classList.toggle('sealed', fold === 1 && v); zipLast = 0; if (calm || now) { zip = zipTo; pull() } wake() },
       stop: () => { spin = 0; jolt = 0; leaf.visible = false; shade(0, 0); shade(1, 0); wake() },
     }
     heap(NOTHING)
@@ -641,7 +628,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       wake()
     }, 500)
     return () => {
-      clearTimeout(early); clearTimeout(jumps)
+      clearTimeout(early)
       clearTimeout(firstBeam); clearInterval(beams)
       cancelAnimationFrame(frame)
       clearTimeout(later)

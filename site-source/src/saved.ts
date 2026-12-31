@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { LESS } from './settings'
 
 // What I add or change on the site is kept online, so everyone sees it. Reading is open, saving only works with the key of one of my own devices:
 // the database checks that key, hiding the buttons is only for the looks. The key below is a public one, made to be seen
@@ -7,7 +8,7 @@ const URL = 'https://vdmkllcsvzolvjbxycum.supabase.co/rest/v1/', OPEN = 'sb_publ
 export const GRADES = { Sealed: 'Sealed, never opened', NM: 'Near Mint', LP: 'Lightly Played', MP: 'Moderately Played', HP: 'Heavily Played', DMG: 'Damaged' }
 export type Grade = keyof typeof GRADES
 // a worn card is worth less than a Near Mint one
-const CUT: Partial<Record<Grade, number>> = { LP: 15, MP: 25, HP: 40, DMG: 60 }
+const CUT: Partial<Record<Grade, number>> = LESS
 export const cut = (grade: Grade) => CUT[grade] ?? 0
 export const part = (grade: Grade) => (100 - (CUT[grade] ?? 0)) / 100
 export const MONEY = ['PHP', 'USD', 'EUR', 'JPY'] as const

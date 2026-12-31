@@ -31,6 +31,10 @@
 - The holo of more cards: sparkle dust all over the 30th Celebration Classic Collection, the most in the art and on the border, a moving sheen with stars in three shapes on the Prismatic Evolutions Pikachu ex 028/131, pillars of light on other new ex and art cards, a flat mirror or bubbles on the newer reverse holos.
 
 ### Changed
+- 90 cards that showed the price from Europe show the US market price now, also in the graph.
+- Slow phones keep the real opening and page turn, in a lighter version.
+- A tapped card starts to move right away and is in the middle sooner.
+- Pictures load bit by bit, 5 pages at a time.
 - The graph is drawn in steps with a shaded fill, like a chart in a terminal.
 - The spaceship window has real-looking glass: soft reflections, a thick edge and a metal ring, and everything outside is a bit blurred.
 - Turning a page is a lot smoother on computers: the next cards are ready before the page moves.
