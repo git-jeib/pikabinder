@@ -17,8 +17,12 @@ const lock = (): Plugin => ({
   },
 })
 
+// changes when the binder may look different, so slow phones make its pictures anew (see src/keep.ts)
+const look = createHash('sha256').update(['Binder3D.tsx', 'settings.ts'].map(f => readFileSync(path.resolve(import.meta.dirname, 'src', f), 'utf8')).join('').replace(/\r/g, '')).digest('hex').slice(0, 12)
+
 // everything is packed into one index.html that opens with a double-click
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile(), lock()],
+  define: { __LOOK__: JSON.stringify(look) },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
 })

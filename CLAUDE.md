@@ -23,7 +23,7 @@ A website with one Pikachu card binder. The code is in `site-source`, the page t
 | Logo | `src/Title.tsx` |
 | Window, stars, astronaut | `src/Window.tsx`, `src/Space.tsx`, `src/Astronaut.tsx` |
 | Small pictures | `src/cut.ts`, and the allowed sites in `vercel.json` |
-| Lighter version for slow phones | `src/slow.ts`, `.slow` in `src/binder.css`, `snap()` in `src/Binder3D.tsx` (the binder as pictures), `src/sheen.ts` (the shine of a page as one picture) |
+| Lighter version for slow phones | `src/slow.ts`, `.slow` in `src/binder.css`, `snap()` in `src/Binder3D.tsx` (the binder as pictures), `src/keep.ts` (they stay on the phone for the next visit), `src/sheen.ts` (the shine of a page as one picture) |
 | Etched symbols and QR code on the cover | `src/Cover.tsx` |
 
 ## What belongs together

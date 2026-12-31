@@ -184,7 +184,7 @@ export default function App() {
     setZipped(false)
     return wait(() => setFolded(false), zipped ? unzipMs(zipLeft.current) + 40 : 0)
   }, [shut]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [width, setWidth] = useState(1000)
+  const [width, setWidth] = useState(() => document.documentElement.clientWidth || innerWidth)
   const [[wide, tall], setWin] = useState([innerWidth, innerHeight])
   const area = useRef<HTMLDivElement>(null)
 

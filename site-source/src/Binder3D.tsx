@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { energy } from './energy'
 import { sheen } from './sheen'
+import { kept, load, lose, save } from './keep'
 import { COVER, EDGE, FOLD_MS, LEAN, RIM, SHOW, SHUT, SPINE, TILT, TURN_MS, ZIP_MS } from './settings'
 import { slow, tooSlow } from './slow'
 import { createPortal } from 'react-dom'
@@ -145,12 +146,16 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       gl.shadowMap.enabled = true
       gl.shadowMap.autoUpdate = false // only when something that throws a shadow has moved
       gl.domElement.className = 'layer'
+      host.append(gl.domElement)
+    } catch { /* no 3D on this computer: the pages still show */ }
+    // the room that's mirrored in it. Heavy to make, so only when the binder is really drawn: with kept pictures it never is
+    const room = () => {
+      if (!gl || scene.environment) return
       const pm = new THREE.PMREMGenerator(gl)
       scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture
       scene.environmentIntensity = 0.28
       pm.dispose()
-      host.append(gl.domElement)
-    } catch { /* no 3D on this computer: the pages still show */ }
+    }
     host.append(css.domElement)
     // a light that runs down the zipper now and then (see .shine in binder.css)
     // one part lights up the metal teeth, the other is the soft light around them
@@ -378,7 +383,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       coverH = ph + EDGE * 2
       electric?.size(W, H, coverH, boardW, !spread && W - boardW * scale < 200)
       clearTimeout(later)
-      if (built.w) { stretch(); if (built.w !== boardW || built.h !== coverH) later = window.setTimeout(() => { forget(); shape(); pose(); draw() }, 250) } else shape()
+      if (built.w) { stretch(); if (built.w !== boardW || built.h !== coverH) later = window.setTimeout(() => { forget(); shape(); pose(); draw(); if (light()) wake() }, 250) } else shape()
       base.position.x = SPINE + boardW / 2
       side.scale.y = coverH - 8
       inner.scale.y = coverH - RIM * 2
@@ -401,12 +406,16 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       stiffen()
       pose()
       moved = true
+      lastTime([W, H, spread, width, up, pw, ph, tall, cols, scale].join(' '))
       draw()
+      if (light()) wake() // then it makes new pictures. Not in forget(): that's also called while drawing, and then it would never stop
     }
     let ready = false // the pictures for slow phones are there
+    let moment = false // it has been shown
+    let coming = false, asked = 0, which = '' // the kept ones are on their way, and which ones fit now
     let moved = true // the shadows have to be drawn again
     // only: just the pages moved, so the binder itself is still right as it's drawn
-    const draw = (only = false) => { if (ready) paint(); else { if (making) { forget(); only = false; moved = true } if (!only) { if (gl && moved) gl.shadowMap.needsUpdate = true; moved = false; gl?.render(scene, camera) } } css.render(scene, camera); if (fold === 1) follow() }
+    const draw = (only = false) => { if (ready) paint(); else if (!coming) { room();  if (making) { forget(); only = false; moved = true } if (!only) { if (gl && moved) gl.shadowMap.needsUpdate = true; moved = false; gl?.render(scene, camera) } } css.render(scene, camera); if (fold === 1) follow() }
 
     // where a part of the zipper is on screen, counted from the top left of the stage
     let shift = [0, 0]
@@ -567,7 +576,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       if (level && busy && moved && (slow() || (odd = !odd))) { moved = false; draw(); moved = true } else draw(only)
       drawn = !busy || only
       if (busy) wake()
-      else if (light() && !ready) plan()
+      else if (light() && !ready && !coming) plan()
       electric?.sync()
     }
     // slow phones: the binder is drawn once in every way it can stand still, and once per half, lying flat. From then on only these
@@ -607,6 +616,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const MARGIN = 14, TAG = 120, names = ['shut', 'none', 'some', 'left', 'right', 'tag']
     const now = () => (fold === 1 ? 'shut' : pile < 0 ? 'none' : 'some')
     const snap = (name: string) => {
+      room()
       const kept = [fold, zip, pile, wing.rotation.y, binder.rotation.x, binder.rotation.y, binder.rotation.z, seen[0], seen[1]], shut = name === 'shut' || name === 'tag', half = name === 'left' || name === 'right'
       const glow = flash.intensity
       flash.intensity = 0
@@ -658,32 +668,65 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         const first = now(), name = [first, ...names].find(n => !snaps[n])
         if (name) {
           snap(name)
-          if (name === first) { still.replaceChildren(...['shut', 'none', 'some'].flatMap(n => snaps[n] ?? [])); gl!.domElement.style.display = 'none'; if (name === 'shut') draw3d() }
+          if (name === first) { still.replaceChildren(...['shut', 'none', 'some'].flatMap(n => snaps[n] ?? [])); gl!.domElement.style.display = 'none'; if (name === 'shut') cover() }
           making = window.setTimeout(step, 60)
           return
         }
         making = 0
-        still.replaceChildren(snaps.shut, snaps.none, snaps.some)
-        flat[0].plate.element.replaceChildren(snaps.left); flat[1].plate.element.replaceChildren(snaps.right)
-        tag.replaceChildren(snaps.tag)
-        flat.forEach(({ plate, edge }, k) => {
-          plate.element.style.width = snaps[k ? 'right' : 'left'].style.width; plate.element.style.height = `${coverH + MARGIN * 2}px`
-          edge.element.style.width = `${COVER + WALL}px`; edge.element.style.height = `${coverH - CORNER * 2}px`
-        })
-        gl!.domElement.style.display = sky.style.display = 'none'
-        ready = true
-        draw()
+        use()
+        const mine = snaps, rest = () => { if (snaps !== mine || !ready) return; if (frame || performance.now() - touched < 1500) window.setTimeout(rest, 1000); else void save(which, mine, () => snaps === mine && ready) }
+        window.setTimeout(rest, 1000)
       }, 200)
     }
-    // the first picture misses the slider, so the real drawing stays until all are there
-    function draw3d() { gl!.domElement.style.display = ''; gl!.shadowMap.needsUpdate = true; gl!.render(scene, camera); still.replaceChildren() }
+    function use() {
+      still.replaceChildren(snaps.shut, snaps.none, snaps.some)
+      flat[0].plate.element.replaceChildren(snaps.left); flat[1].plate.element.replaceChildren(snaps.right)
+      tag.replaceChildren(snaps.tag)
+      flat.forEach(({ plate, edge }, k) => {
+        plate.element.style.width = snaps[k ? 'right' : 'left'].style.width; plate.element.style.height = `${coverH + MARGIN * 2}px`
+        edge.element.style.width = `${COVER + WALL}px`; edge.element.style.height = `${coverH - CORNER * 2}px`
+      })
+      gl!.domElement.style.display = sky.style.display = 'none'
+      ready = true
+      draw()
+    }
+    // the closed picture misses the slider, so until all are there u see one that has it. Not the drawing itself: the others are made on that
+    function cover() { gl!.shadowMap.needsUpdate = true; gl!.render(scene, camera); still.replaceChildren(copy(0, 0, innerWidth, viewH)) }
+    // two pictures of the screen later everything is in its place
+    function show() {
+      if (moment) return
+      moment = true
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (host.style.opacity) host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm ? 0 : 150, easing: 'ease-in' })
+        host.style.opacity = ''
+      }))
+    }
+    // the ones from the last visit
+    function lastTime(key: string) {
+      which = key
+      if (!gl || !light() || !kept(key)) return
+      coming = true
+      // at the start there's nothing to show yet: it only comes in when it's complete
+      if (!moment) host.style.opacity = '.003'
+      const mine = ++asked, end = (pics: typeof snaps | null) => {
+        if (mine !== asked || !coming) return
+        coming = false
+        clearTimeout(late)
+        if (pics && names.every(n => pics[n])) { soften(); snaps = pics; use() } else { lose(); moved = true; draw() }
+        wake()
+        show()
+      }
+      const late = window.setTimeout(() => end(null), 1500)
+      load(key).then(end)
+    }
     function forget() {
       clearTimeout(making); making = 0; snaps = {}
+      if (coming) { coming = false; show() }
+      asked++
       if (gl) gl.domElement.style.display = sky.style.display = ''
       still.replaceChildren(); tag.replaceChildren()
       for (const f of flat) f.plate.visible = f.edge.visible = false
       if (ready) { ready = false; pull(); moved = true }
-      if (light()) wake() // it looks again when nothing moves, and makes them anew
     }
     // show the right pictures for how the binder is now
     function paint() {
