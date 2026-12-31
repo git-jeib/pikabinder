@@ -8,13 +8,13 @@ import { light as lighter, round, useCut } from './cut'
 import { etch, foil as rainbow, gloss, type Light } from './gloss'
 
 // the other side, with the marks of its condition
-function Back({ id, grade }: { id: string; grade?: Grade | null }) {
+function Back({ id, grade, wait }: { id: string; grade?: Grade | null; wait: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     let on = true
-    const t = setTimeout(() => drawBack(canvas.current!, id, grade, () => on), 950) // when it has landed, so the flight stays smooth
+    const t = setTimeout(() => drawBack(canvas.current!, id, grade, () => on), wait) // when it has landed, so the flight stays smooth
     return () => { on = false; clearTimeout(t) }
-  }, [id, grade])
+  }, [id, grade]) // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={canvas} />
 }
 
@@ -164,7 +164,7 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
       {card && <i className="under" />}
       <div className={`turn ${over ? 'over' : ''}`}>
       {card && <><i className="edge" /><i className="edge" /><i className="edge" /></>}
-      {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={rear} alt="" referrerPolicy="no-referrer" draggable={false} />{card && <canvas className="gloss" />}</div> : id && <div className="face rearface"><Back id={id} grade={grade} />{card && <canvas className="gloss" />}</div>}
+      {behind ? <div className="face rearface" style={round.has(behind) ? { '--round': round.get(behind) } as React.CSSProperties : undefined}><img src={rear} alt="" referrerPolicy="no-referrer" draggable={false} />{card && lively && <canvas className="gloss" />}</div> : id && <div className="face rearface">{lively && <Back id={id} grade={grade} wait={slow() ? 0 : 950} />}{card && lively && <canvas className="gloss" />}</div>}
       <div className="face">
         <img src={src} alt={alt} referrerPolicy="no-referrer" draggable={false} decoding={quick === link ? 'sync' : 'async'} style={sharp ? undefined : { background: `url("${quick}") 0 0/100% 100%` }} onError={onError}
           onLoad={e => { const i = e.currentTarget; setAr(i.naturalWidth / i.naturalHeight); if (!sharp) i.decode().catch(() => {}).then(() => setSharp(true)) }} />
@@ -182,7 +182,7 @@ export function Solid({ src: link, alt, foil, real, id, rear: behind, grade, ove
           <div className={`etch ${part}`}><b><img src={src} alt="" referrerPolicy="no-referrer" draggable={false} /></b><canvas className="pale" /></div>
           {pattern(foil) && <div className={`print ${part}`}><b style={pattern(foil)}><canvas className="foil" /></b></div>}
         </>}
-        {card && <canvas className="gloss" />}
+        {card && lively && <canvas className="gloss" />}
       </div>
       </div>
     </div>

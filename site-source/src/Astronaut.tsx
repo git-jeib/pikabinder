@@ -1,6 +1,7 @@
 import { slow } from './slow'
 import { useEffect, useRef, useState } from 'react'
 import picture from './astronaut.webp'
+import loop from './astronaut-loop.webp' // the same movements as a small looping picture, for slow phones
 
 // The astronaut is one picture (500 x 454). It's laid on a fine net, and moving the points of the net makes it look alive:
 // it panics in space: it flaps its arms, kicks its feet, looks around fast, screams, wags its tail and blinks. All positions below are pixels in the picture.
@@ -68,7 +69,7 @@ void main() {
 export function Astronaut() {
   const ref = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), [ready, setReady] = useState(false)
   useEffect(() => {
-    if (slow()) return setFlat(true) // it stands still there, so one picture is enough
+    if (slow()) return setFlat(true)
     const reel = ref.current!, canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true })
     if (!gl) return setFlat(true)
     const program = gl.createProgram()!
@@ -145,6 +146,7 @@ export function Astronaut() {
     img.src = picture
     return () => { img.onload = null; clearTimeout(later); gl.getExtension('WEBGL_lose_context')?.loseContext() }
   }, [])
+  if (flat && slow()) return <img src={loop} alt="" draggable={false} style={{ width: '100%' }} />
   // no 3D graphics on this device: just the picture
   return flat ? <img src={picture} alt="" draggable={false} style={{ width: `${(W / (W + PAD * 2)) * 100}%`, margin: 'auto' }} /> : <div className={`reel ${ready ? 'on' : ''}`}><div><canvas ref={ref} /></div></div>
 }

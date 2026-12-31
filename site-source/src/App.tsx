@@ -191,7 +191,11 @@ export default function App() {
   useEffect(() => {
     const o = new ResizeObserver(([e]) => flushSync(() => setWidth(e.contentRect.width))) // at once, so the binder follows in the same frame
     o.observe(area.current!)
-    const h = () => setWin([innerWidth, innerHeight])
+    const h = () => setWin(was => {
+      // the keyboard of a phone came up: the binder stays as it is, or it would be built again behind the search
+      if (innerWidth === was[0] && innerHeight < was[1] && matchMedia('(pointer:coarse)').matches && document.activeElement?.matches('input,textarea')) return was
+      return innerWidth === was[0] && innerHeight === was[1] ? was : [innerWidth, innerHeight]
+    })
     addEventListener('resize', h)
     return () => { o.disconnect(); removeEventListener('resize', h) }
   }, [])

@@ -452,11 +452,13 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const set = (v: number) => { pileTo = v < 0 ? NOTHING : v; wake() }
     // slow phones get the same movements, only lighter: pictures of the binder, less dots, a soft glow instead of sparks, and stacks that are always as high
     function light() { return lite && slow() }
+    const flare = document.createElement('div') // it's there before it's needed, so the opening doesn't have to wait for it
+    flare.className = 'flash'
+    flare.onanimationend = () => { flare.classList.remove('go'); flare.hidden = true }
     const glow = () => {
-      const g = document.createElement('div')
-      g.className = 'flash'
-      g.onanimationend = () => g.remove()
-      document.body.append(g)
+      flare.hidden = false
+      if (!flare.isConnected) document.body.append(flare)
+      flare.classList.add('go')
     }
     // every page has its own dark layer on top: changing only that one leaves the cards alone, so it's quick
     const shades = els.map(e => { let d = e.querySelector<HTMLElement>(':scope>.shade'); if (!d) { d = document.createElement('div'); d.className = 'shade'; e.append(d) } return d })
@@ -654,8 +656,11 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     function paint() {
       const between = fold > 0 && fold < 1, name = between ? '' : now(), wide = boardW + SPINE * 2 * turned
       for (const n of ['shut', 'none', 'some']) snaps[n].style.visibility = n === name ? '' : 'hidden'
-      for (const f of flat) f.plate.visible = f.edge.visible = between
-      if (between) {
+      // closed, the halves are already there but can't be seen: so they are drawn before it opens
+      if (fold === 1 && !flare.isConnected) document.body.append(flare)
+      if (fold === 1) flare.hidden = false
+      for (const f of flat) { f.plate.visible = f.edge.visible = between || fold === 1; f.plate.element.style.opacity = f.edge.element.style.opacity = between ? '' : '.003' }
+      if (between || fold === 1) {
         flat[0].plate.scale.x = wide / boardW
         flat[0].plate.position.x = -wide / 2
         flat[0].edge.position.set(-wide, 0, (WALL - COVER) / 2)
@@ -753,7 +758,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       wake()
     }, 500)
     return () => {
-      clearTimeout(early); clearTimeout(making)
+      clearTimeout(early); clearTimeout(making); flare.remove()
       clearTimeout(firstBeam); clearInterval(beams)
       cancelAnimationFrame(frame)
       clearTimeout(later)

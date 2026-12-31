@@ -80,16 +80,17 @@ export function Worth({ veiled, onVeil, out, tall, box: free, below, points, mon
   }, [out])
   useEffect(() => {
     if (out) return
-    const el = page.current!, desk = document.querySelector<HTMLElement>('.desk')!, menu = () => document.querySelector('[role=menu]')
+    const el = page.current!, desk = document.querySelector<HTMLElement>('.desk')!, area = desk.querySelector<HTMLElement>('.area')!, menu = () => document.querySelector('[role=menu]')
     let from: PointerEvent | null = null, roll = 0, rolled = 0
     pull.current = 0
     // the graph follows the finger, and going up so does the binder
     const move = (y: number) => {
       pull.current = y
       el.style.transform = y ? `translateY(${y}px)` : ''; el.style.opacity = y ? String(Math.max(0.15, 1 - Math.abs(y) / 420)) : ''
-      desk.style.setProperty('--drag', `${Math.min(0, y)}px`); desk.toggleAttribute('data-drag', !!y)
+      // straight on the binder, not as a variable: then the browser would look at every card again at each step
+      area.style.translate = y ? `0 ${Math.min(0, y)}px` : ''; if (desk.hasAttribute('data-drag') !== !!y) desk.toggleAttribute('data-drag', !!y)
     }
-    const free = () => { desk.style.removeProperty('--drag'); desk.removeAttribute('data-drag') }
+    const free = () => { area.style.translate = ''; desk.removeAttribute('data-drag') }
     const wheel = (e: WheelEvent) => {
       if (e.ctrlKey || menu() || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
       if (e.timeStamp - rolled > 200 || e.deltaY < 0) roll = 0

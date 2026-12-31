@@ -34,7 +34,7 @@
 
 ### Changed
 - 90 cards that showed the price from Europe show the US market price now, also in the graph.
-- Slow phones keep the real opening and page turn, in a much lighter version: the binder and the shine of its pages are pictures, the background stands still, and a card you take out shines when you touch it. Slow phones are also spotted sooner.
+- Slow phones keep the real opening and page turn, in a much lighter version: the binder and the shine of its pages are pictures, Pikachu in the background is a small looping animation in one place, and a card you take out shines when you touch it. Swiping from the graph back to the binder, opening the search and tapping a card are smoother too. Slow phones are also spotted sooner.
 - A tapped card starts to move right away and is in the middle sooner.
 - Pictures load bit by bit, 5 pages at a time.
 - The graph is drawn in steps with a shaded fill, like a chart in a terminal.
