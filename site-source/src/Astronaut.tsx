@@ -1,7 +1,6 @@
 import { slow } from './slow'
 import { useEffect, useRef, useState } from 'react'
 import picture from './astronaut.webp'
-import loop from './astronaut-loop.webp' // the same movements as a small looping picture, for slow phones
 
 // The astronaut is one picture (500 x 454). It's laid on a fine net, and moving the points of the net makes it look alive:
 // it panics in space: it flaps its arms, kicks its feet, looks around fast, screams, wags its tail and blinks. All positions below are pixels in the picture.
@@ -66,87 +65,117 @@ void main() {
   }
 }`
 
+// just the picture, with the same room around it as the moving one
+const still = <img src={picture} alt="" draggable={false} style={{ width: '100%', padding: `${(PAD / (W + PAD * 2)) * 100}%` }} />
+
+// The same movements as a small looping picture, for phones, tablets and slow devices. It's a file of its own (public/astronaut-loop.webp)
+// that is only fetched when the binder is already there. Until then, or when it can't be fetched, it's the picture that doesn't move
+const LOOP_FILE = 'astronaut-loop.webp'
+let fetched = false
+function Loop() {
+  const [there, setThere] = useState(fetched)
+  useEffect(() => {
+    if (fetched) return
+    const img = new Image()
+    const later = setTimeout(() => { img.onload = () => { fetched = true; setThere(true) }; img.src = LOOP_FILE }, 1500)
+    return () => { clearTimeout(later); img.onload = null }
+  }, [])
+  return there ? <img src={LOOP_FILE} alt="" draggable={false} style={{ width: '100%' }} /> : still
+}
+
 export function Astronaut() {
+  // phones and tablets: the same movement as a ready-made loop
+  const [small] = useState(() => innerWidth < 1024)
   const ref = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), [ready, setReady] = useState(false)
   useEffect(() => {
-    if (slow()) return setFlat(true)
-    const reel = ref.current!, canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true })
-    if (!gl) return setFlat(true)
-    const program = gl.createProgram()!
-    for (const [type, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
-      const s = gl.createShader(type)!
-      gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s)
-    }
-    gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return setFlat(true)
-    gl.useProgram(program)
-    const points: number[] = []
-    for (let y = 0; y < H; y += NET) for (let x = 0; x < W; x += NET) {
-      const r = Math.min(x + NET, W), b = Math.min(y + NET, H)
-      points.push(x, y, r, y, x, b, r, y, r, b, x, b)
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW)
-    const p = gl.getAttribLocation(program, 'p')
-    gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-
-    const places: Record<string, WebGLUniformLocation | null> = {}
-    const put = (name: string, v: number) => gl.uniform1f(places[name] ??= gl.getUniformLocation(program, name), v)
-    const look = gl.getUniformLocation(program, 'look'), { sin, max, min } = Math
-    // every movement fits a whole number of times into the sequence, so the end runs into the start
-    const wave = (t: number, times: number, shift = 0) => sin((t / LOOP) * times * Math.PI * 2 + shift)
-    const draw = (t: number) => {
-      // it panics a bit: arms and feet flap, quick looks left and right. Between two fits (p goes to 0.25) it catches its breath
-      const fit = t / 2.3, p = 0.25 + 0.75 * (fit < 1 ? min(1, sin(fit * Math.PI) * 1.8) : 0), dart = Math.tanh(wave(t, 2) * 4 + wave(t, 1) * 2), shake = wave(t, 12) * p
-      gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.uniform2f(look, dart * (4 + 6 * p) + shake * 0.8, wave(t, 1) * (3 * p + 2))
-      put('time', ((t / LOOP) * Math.PI * 2) / 2.1)
-      put('head', dart * 0.05 * p + shake * 0.012)
-      put('earL', -0.05 * p + wave(t, 8) * 0.08 * p)
-      put('earR', 0.05 * p + wave(t, 8, 1.5) * 0.08 * p)
-      put('armL', 0.35 * p + wave(t, 7) * 0.42 * p)
-      put('armR', -0.12 * p + wave(t, 7, 2.2) * 0.2 * p)
-      put('footL', wave(t, 6) * 0.24 * p)
-      put('footR', wave(t, 6, 3) * 0.24 * p)
-      put('tail', 0.12 + 0.1 * p)
-      put('breath', wave(t, 3) * 0.025)
-      const b = t - 0.2
-      put('shut', max(0, min(1, b / 0.1, (0.34 - b) / 0.14)))
-      // "aaaah": wide open during a fit, small and trembling in between
-      put('mouth', 1 - (1 - p) * 0.75 - p * (0.1 + wave(t, 9) * 0.09))
-      gl.drawArrays(gl.TRIANGLES, 0, points.length / 2)
-    }
-
-    let later = 0
-    const img = new Image()
-    img.onload = () => {
-      // big enough to be sharp, small enough for the memory of a phone
-      const small = innerWidth < 1024 ? 0.6 : 0.8, w = canvas.width = Math.round((W + PAD * 2) * small), h = canvas.height = Math.round((H + PAD * 2) * small)
-      gl.viewport(0, 0, canvas.width, canvas.height)
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
-      gl.generateMipmap(gl.TEXTURE_2D)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      const page = reel.getContext('2d')!, all = COLS * ROWS
-      page.filter = 'blur(1px)' // the window glass, see .stars in binder.css. Part of the stills, so it costs nothing while it moves
-      reel.width = w * COLS; reel.height = h * ROWS
-      // two stills at a time, so the site stays smooth while they are made
-      let n = 0
-      const next = () => {
-        if (slow()) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return setFlat(true) }
-        for (let k = 0; k < 2 && n < all; k++, n++) { draw((n / all) * LOOP); page.drawImage(canvas, (n % COLS) * w, Math.floor(n / COLS) * h) }
-        if (n < all) later = window.setTimeout(next, 24)
-        else { gl.getExtension('WEBGL_lose_context')?.loseContext(); setReady(true) }
+    if (small || slow()) return
+    // only when the binder is there: the graphics card does one thing at a time, and the page would be stuck until it's free
+    const reel = ref.current!, img = new Image()
+    let later = 0, look3d: WebGL2RenderingContext | null = null
+    const make = () => {
+      const canvas = document.createElement('canvas'), gl = look3d = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true })
+      if (!gl) return setFlat(true)
+      const program = gl.createProgram()!
+      for (const [type, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
+        const s = gl.createShader(type)!
+        gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s)
       }
-      later = window.setTimeout(next, 600)
+      gl.linkProgram(program)
+      // making the program takes over a second. The browser does that in the background, as long as nobody asks for the result too early: that would block the whole page
+      const done = gl.getExtension('KHR_parallel_shader_compile')
+          const wait = () => { if (done && !gl.isContextLost() && !gl.getProgramParameter(program, done.COMPLETION_STATUS_KHR)) later = window.setTimeout(wait, 60); else begin() }
+      later = window.setTimeout(wait, 60)
+      const begin = () => {
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return setFlat(true)
+        gl.useProgram(program)
+        const points: number[] = []
+        for (let y = 0; y < H; y += NET) for (let x = 0; x < W; x += NET) {
+          const r = Math.min(x + NET, W), b = Math.min(y + NET, H)
+          points.push(x, y, r, y, x, b, r, y, r, b, x, b)
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW)
+        const p = gl.getAttribLocation(program, 'p')
+        gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+
+        const places: Record<string, WebGLUniformLocation | null> = {}
+        const put = (name: string, v: number) => gl.uniform1f(places[name] ??= gl.getUniformLocation(program, name), v)
+        const look = gl.getUniformLocation(program, 'look'), { sin, max, min } = Math
+        // every movement fits a whole number of times into the sequence, so the end runs into the start
+        const wave = (t: number, times: number, shift = 0) => sin((t / LOOP) * times * Math.PI * 2 + shift)
+        const draw = (t: number) => {
+          // it panics a bit: arms and feet flap, quick looks left and right. Between two fits (p goes to 0.25) it catches its breath
+          const fit = t / 2.3, p = 0.25 + 0.75 * (fit < 1 ? min(1, sin(fit * Math.PI) * 1.8) : 0), dart = Math.tanh(wave(t, 2) * 4 + wave(t, 1) * 2), shake = wave(t, 12) * p
+          gl.clear(gl.COLOR_BUFFER_BIT)
+          gl.uniform2f(look, dart * (4 + 6 * p) + shake * 0.8, wave(t, 1) * (3 * p + 2))
+          put('time', ((t / LOOP) * Math.PI * 2) / 2.1)
+          put('head', dart * 0.05 * p + shake * 0.012)
+          put('earL', -0.05 * p + wave(t, 8) * 0.08 * p)
+          put('earR', 0.05 * p + wave(t, 8, 1.5) * 0.08 * p)
+          put('armL', 0.35 * p + wave(t, 7) * 0.42 * p)
+          put('armR', -0.12 * p + wave(t, 7, 2.2) * 0.2 * p)
+          put('footL', wave(t, 6) * 0.24 * p)
+          put('footR', wave(t, 6, 3) * 0.24 * p)
+          put('tail', 0.12 + 0.1 * p)
+          put('breath', wave(t, 3) * 0.025)
+          const b = t - 0.2
+          put('shut', max(0, min(1, b / 0.1, (0.34 - b) / 0.14)))
+          // "aaaah": wide open during a fit, small and trembling in between
+          put('mouth', 1 - (1 - p) * 0.75 - p * (0.1 + wave(t, 9) * 0.09))
+          gl.drawArrays(gl.TRIANGLES, 0, points.length / 2)
+        }
+
+        img.onload = () => {
+          // big enough to be sharp, small enough for the memory
+          const size = 0.8, w = canvas.width = Math.round((W + PAD * 2) * size), h = canvas.height = Math.round((H + PAD * 2) * size)
+          gl.viewport(0, 0, canvas.width, canvas.height)
+          gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+          gl.generateMipmap(gl.TEXTURE_2D)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+          const page = reel.getContext('2d')!, all = COLS * ROWS
+          page.filter = 'blur(1px)' // the window glass, see .stars in binder.css. Part of the stills, so it costs nothing while it moves
+          reel.width = w * COLS; reel.height = h * ROWS
+          // two stills at a time, so the site stays smooth while they are made
+          let n = 0
+          const next = () => {
+            if (slow()) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return setFlat(true) }
+            for (let k = 0; k < 2 && n < all; k++, n++) { draw((n / all) * LOOP); page.drawImage(canvas, (n % COLS) * w, Math.floor(n / COLS) * h) }
+            if (n < all) later = window.setTimeout(next, 24)
+            else { gl.getExtension('WEBGL_lose_context')?.loseContext(); setReady(true) }
+          }
+          later = window.setTimeout(next, 600)
+        }
+        img.src = picture
+      }
     }
-    img.src = picture
-    return () => { img.onload = null; clearTimeout(later); gl.getExtension('WEBGL_lose_context')?.loseContext() }
+    later = window.setTimeout(make, 2500)
+    return () => { img.onload = null; clearTimeout(later); look3d?.getExtension('WEBGL_lose_context')?.loseContext() }
   }, [])
-  if (flat && slow()) return <img src={loop} alt="" draggable={false} style={{ width: '100%' }} />
-  // no 3D graphics on this device: just the picture
-  return flat ? <img src={picture} alt="" draggable={false} style={{ width: `${(W / (W + PAD * 2)) * 100}%`, margin: 'auto' }} /> : <div className={`reel ${ready ? 'on' : ''}`}><div><canvas ref={ref} /></div></div>
+  if (small || slow()) return <Loop />
+  // no 3D graphics on this device, or not ready yet: just the picture
+  return flat ? still : <>{!ready && still}<div className={`reel ${ready ? 'on' : ''}`} style={ready ? undefined : { display: 'none' }}><div><canvas ref={ref} /></div></div></>
 }

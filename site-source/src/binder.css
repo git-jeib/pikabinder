@@ -84,7 +84,7 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .glow{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .6s}
 /* a shadow is drawn once; a blur filter would be made again for every movement behind it. A shadow is empty in the middle, so the box fills that with the same color */
 .glow::before{content:"";position:absolute;inset:130px;background:#8b5cf6;box-shadow:0 0 84px 130px #8b5cf6}
-.glow.lit{opacity:.35}
+.glow.lit{opacity:.35}.making .glow{opacity:0}
 .cover-glow{inset:auto;left:50%;top:50%;width:69vh;height:90vh;transform:translate(-50%,-45%)}
 @media (max-width:699px){.cover-glow{left:-40px;width:calc(92vw + 40px);height:66vh;transform:translate(0,-42%)}}
 /* another view: the cards ease in, one row after the other */

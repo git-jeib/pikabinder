@@ -37,7 +37,7 @@ A website with one Pikachu card binder. The code is in `site-source`, the page t
 ## Rules
 
 - Test on `npm run build` and `npx vite preview --port 4179` first. Changes to cards made there are saved for real.
-- Push only after a clear yes for that push, with a line in `CHANGELOG.md`. Copy `site-source/dist/index.html` to `index.html` before.
+- Push only after a clear yes for that push, with a line in `CHANGELOG.md`. Copy `site-source/dist/index.html` to `index.html` before, and `site-source/dist/astronaut-loop.webp` next to it.
 - Commits use the noreply address of git-jeib, never a real name or email.
 - Never save card pictures, only links. Never the word "proxy" on a card.
 - Keep it simple: no loud effects, few shadows, no color in the menus, hover 150 ms ease-in, everything centered, no page scrolling.

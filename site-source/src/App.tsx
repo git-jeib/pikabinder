@@ -331,11 +331,22 @@ export default function App() {
   const nearby = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (turn) return // unpacking is heavy: not while the page moves
-    const t = setTimeout(() => {
-      const step = two ? 2 : 1, list = [...pages.slice(p + 1, p + 1 + step), ...pages.slice(Math.max(0, p - step - +two), Math.max(0, p - +two))].flat()
-      nearby.current?.replaceChildren(...list.flatMap(c => { if (!c.u) return []; const img = new Image(); img.referrerPolicy = 'no-referrer'; img.decoding = 'async'; void cut(c.u).then(u => { img.src = c.j ? u : light(u, dots)!; return img.decode() }).catch(() => {}); return [img] }))
-    }, 60)
-    return () => clearTimeout(t)
+    // one picture at a time with a rest in between, and the ones that are still needed stay: so a quick next turn doesn't run into it
+    const step = two ? 2 : 1, box = nearby.current!, need = [...pages.slice(p + 1, p + 1 + step), ...pages.slice(Math.max(0, p - step - +two), Math.max(0, p - +two))].flat().filter(c => c.u)
+    const name = (c: Card) => `${c.u} ${c.j ? 999 : dots}`, there = new Map([...box.children].map(e => [(e as HTMLElement).dataset.of, e])), names = new Set(need.map(name))
+    let on = true, t = 0
+    const next = () => {
+      const c = need.shift()
+      if (!on) return
+      if (!c) return there.forEach((e, n) => { if (!names.has(n!)) e.remove() })
+      if (there.has(name(c))) return next()
+      const img = new Image()
+      img.referrerPolicy = 'no-referrer'; img.decoding = 'async'; img.dataset.of = name(c)
+      there.set(name(c), img)
+      void cut(c.u!).then(u => { img.src = c.j ? u : light(u, dots)!; return img.decode() }).catch(() => {}).then(() => { if (on) { box.append(img); t = window.setTimeout(next, 40) } })
+    }
+    t = window.setTimeout(next, 120)
+    return () => { on = false; clearTimeout(t) }
   }, [pages, p, two, turn, dots])
   // the binder loads 5 pages at a time, and the next 5 when u are on the 4th. Bit by bit: 2 pictures at once, the nearest page first,
   // and it waits while a page turns. Only loaded, not unpacked

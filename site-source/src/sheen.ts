@@ -3,7 +3,7 @@ import { slow } from './slow'
 // The plastic of a page: seams with their tiny dots, and all the soft light on it, as one picture that lies over the whole page.
 // Slow phones use it instead of the separate layers in binder.css, since those had to be drawn again at every page turn
 export function sheen(w: number, n: number, pw: number, ph: number, gap: number) {
-  const dots = Math.min(devicePixelRatio, 2) * (slow() ? 0.5 : innerWidth < 700 ? 0.7 : 0.8), c = document.createElement('canvas'), g = c.getContext('2d')!
+  const dots = Math.min(devicePixelRatio, 2) * (slow() ? 0.5 : innerWidth < 700 ? 0.7 : 0.8), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })! // so it isn't made on the graphics card: reading it back would wait for that
   c.width = Math.round(pw * dots); c.height = Math.round(ph * dots)
   g.scale(dots, dots)
   // the same angles and steps as a css gradient; steps: [place from 0 to 1, how white]

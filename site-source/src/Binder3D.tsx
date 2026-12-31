@@ -183,6 +183,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const still = document.createElement('div')
     still.className = 'layer'
     host.insertBefore(still, css.domElement)
+    let early = 0, gone = false
     let electric = null as ReturnType<typeof energy> | null
     sky.className = 'layer sky'
     host.append(...(lite ? [glint] : shines), sky, grip)
@@ -221,7 +222,18 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const flash = new THREE.PointLight('#ffd873', 0, 0, 0)
     flash.position.set(200, 0, 160)
     body.add(flash)
-    if (gl && !(lite && slow()) && !matchMedia('(prefers-reduced-motion:reduce)').matches) try { electric = energy(sky, camera, body, lid, base, p => { if (flash.intensity !== p * 5) { flash.intensity = p * 5; wake() } }) } catch { /* no second 3D layer: it just opens without electricity */ }
+    // it's made when the closed binder is already there and nothing moves, so the page doesn't wait for it
+    let bright = 1, area: Parameters<NonNullable<typeof electric>['size']> | null = null
+    const electrify = () => {
+      if (electric || !area) return
+      if (fold !== 1 || zipTo !== 1 || hold) { early = window.setTimeout(electrify, 1000); return }
+      if (gl && !(lite && slow()) && !matchMedia('(prefers-reduced-motion:reduce)').matches) try { electric = energy(sky, camera, body, lid, base, p => { if (flash.intensity !== p * 5) { flash.intensity = p * 5; wake() } }) } catch { /* no second 3D layer: it just opens without electricity */ }
+      electric?.size(...area)
+      electric?.detail(bright)
+      const mine = electric
+      // its parts that only show when it opens too
+      void mine?.ready.then(() => { if (fold === 1 && zipTo === 1 && !gone) mine.warm() })
+    }
     lid.rotation.z = Math.PI // same shape, turned so the round corners point out
     const side = add(new THREE.BoxGeometry(10, 1, 1), yellow, -SPINE + 5, 0, 0)
     const spine = add(none(), yellow, 0, 0, -COVER / 2 - 1)
@@ -362,6 +374,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
         css.setSize(W, H)
         gl?.setSize(W, H)
         sharp = 0
+        bright = 1
         electric?.detail(1)
         sun.position.set(-W * 0.35, H * 0.6, 1100)
         Object.assign(sun.shadow.camera, { left: -W * 0.7, right: W * 0.7, top: H * 0.7, bottom: -H * 0.7, near: 100, far: 3500 })
@@ -381,9 +394,10 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       left = cols === 2 ? (width * 0.1) / Math.cos(SHOW.y) : 0 // a tenth of the screen to the left, so the zipper is in view
       drop = cols === 2 ? Math.max(0, tall - high * closed) * 0.25 : Math.max(0, (tall - high * closed) / 2 + high * closed * 0.1)
       coverH = ph + EDGE * 2
-      electric?.size(W, H, coverH, boardW, !spread && W - boardW * scale < 200)
+      area = [W, H, coverH, boardW, !spread && W - boardW * scale < 200]
+      electric?.size(...area)
       clearTimeout(later)
-      if (built.w) { stretch(); if (built.w !== boardW || built.h !== coverH) later = window.setTimeout(() => { forget(); shape(); pose(); draw(); if (light()) wake() }, 250) } else shape()
+      if (built.w) { stretch(); if (built.w !== boardW || built.h !== coverH) later = window.setTimeout(() => { forget(); shape(); pose(); draw(); show(); if (light()) wake() }, 250) } else shape()
       base.position.x = SPINE + boardW / 2
       side.scale.y = coverH - 8
       inner.scale.y = coverH - RIM * 2
@@ -408,6 +422,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       moved = true
       lastTime([W, H, spread, width, up, pw, ph, tall, cols, scale].join(' '))
       draw()
+      if (!coming) show()
       if (light()) wake() // then it makes new pictures. Not in forget(): that's also called while drawing, and then it would never stop
     }
     let ready = false // the pictures for slow phones are there
@@ -496,7 +511,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     // a phone that can't keep up draws the binder with less dots, but only while it moves. Standing still it's always at its sharpest
     const LESS = [1, 0.72, 0.5, 0.35]
     let level = 0, sharp = 0, was = 0, odd = false, drawn = false, late: number[] = []
-    const detail = (k: number) => { if (gl && k !== sharp) { sharp = k; gl.setViewport(0, 0, innerWidth * LESS[k], viewH * LESS[k]); electric?.detail(LESS[k]); lay() } }
+    const detail = (k: number) => { if (gl && k !== sharp) { sharp = k; gl.setViewport(0, 0, innerWidth * LESS[k], viewH * LESS[k]); bright = LESS[k]; electric?.detail(bright); lay() } }
     // with less dots only the lower left part of the drawing is used, and that's stretched. A new size for the whole drawing would freeze it for a moment
     function lay() { for (const e of [css.domElement, still, gl?.domElement, ...shines, sky]) if (e) { const k = e === sky || e === gl?.domElement ? LESS[sharp] : 1; e.style.transformOrigin = '0 100%'; e.style.transform = `translate(${shift[0]}px,${shift[1]}px)${k < 1 ? ` scale(${1 / k})` : ''}` } }
     const keepUp = (busy: boolean) => {
@@ -699,29 +714,33 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (host.style.opacity) host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm ? 0 : 150, easing: 'ease-in' })
         host.style.opacity = ''
+        document.documentElement.classList.remove('making')
       }))
     }
-    // the ones from the last visit
+    // the ones from the last visit. Without them, the first time: the graphics card gets ready in the background, so the page isn't stuck meanwhile
     function lastTime(key: string) {
       which = key
-      if (!gl || !light() || !kept(key)) return
+      const old = light() && kept(key)
+      if (!gl || (!old && moment)) return
       coming = true
       // at the start there's nothing to show yet: it only comes in when it's complete
-      if (!moment) host.style.opacity = '.003'
+      if (!moment) { host.style.opacity = '.003'; document.documentElement.classList.add('making') } // its glow waits too
       const mine = ++asked, end = (pics: typeof snaps | null) => {
         if (mine !== asked || !coming) return
         coming = false
         clearTimeout(late)
-        if (pics && names.every(n => pics[n])) { soften(); snaps = pics; use() } else { lose(); moved = true; draw() }
+        if (pics && names.every(n => pics[n])) { soften(); snaps = pics; use() } else { if (old) lose(); moved = true; draw() }
         wake()
         show()
       }
-      const late = window.setTimeout(() => end(null), 1500)
-      load(key).then(end)
+      const late = window.setTimeout(() => end(null), old ? 1500 : 6000)
+      if (old) return void load(key).then(end)
+      // first the background shows, then the heavy part starts
+      requestAnimationFrame(() => setTimeout(() => { if (mine !== asked || !coming) return; room(); gl.compileAsync(scene, camera).then(() => end(null), () => end(null)) }))
     }
     function forget() {
       clearTimeout(making); making = 0; snaps = {}
-      if (coming) { coming = false; show() }
+      coming = false
       asked++
       if (gl) gl.domElement.style.display = sky.style.display = ''
       still.replaceChildren(); tag.replaceChildren()
@@ -812,7 +831,8 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     heap(NOTHING)
     wake()
     // the parts that only show when it opens are drawn once now, in a single dot nobody sees, so opening doesn't freeze
-    const early = window.setTimeout(() => {
+    const warm = () => {
+      if (coming) { early = window.setTimeout(warm, 200); return }
       if (!gl || fold !== 1 || zipTo !== 1 || light()) return // slow phones only show pictures of it
       const was: [THREE.Object3D, boolean, boolean][] = []
       scene.traverse(o => { if (o instanceof CSS3DObject) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false })
@@ -821,7 +841,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       gl.render(scene, camera)
       gl.setScissorTest(false)
       was.forEach(([o, v, c]) => { o.visible = v; o.frustumCulled = c })
-      electric?.warm()
+      early = window.setTimeout(electrify, 300)
       // how long does it take to draw the binder once? Reading one dot back waits until it's really done
       if (lite && !slow()) {
         const dot = new Uint8Array(4), c = gl.getContext(), once = () => { const t = performance.now(); gl!.render(scene, camera); c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, dot); return performance.now() - t }
@@ -830,8 +850,11 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
       }
       moved = true
       wake()
-    }, 500)
+    }
+    early = window.setTimeout(warm, 500)
     return () => {
+      gone = true
+      document.documentElement.classList.remove('making')
       clearTimeout(early); clearTimeout(making); removeEventListener('pointerdown', touch)
       clearTimeout(firstBeam); clearInterval(beams)
       cancelAnimationFrame(frame)
@@ -857,12 +880,12 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
   // phones: the shine of a page as one picture, only used when it's a slow one (see .slow in binder.css)
   const small = scale < 1
   useEffect(() => {
-    if (!small) return
+    if (!small || !slow()) return
     const el = box.current!
     let on = true, url = ''
     const later = setTimeout(() => sheen(w, cols, pw, ph, GAP).then(u => { url = u; if (on && u) el.style.setProperty('--sheen', `url(${u})`); else URL.revokeObjectURL(u) }), 200)
     return () => { on = false; clearTimeout(later); if (url) URL.revokeObjectURL(url) }
-  }, [small, w, cols, pw, ph])
+  }, [small, stiff, w, cols, pw, ph]) // stiff: it became a slow phone
 
   useEffect(() => { api.current?.set(done) }, [done])
   useLayoutEffect(() => { if (turn) api.current?.turn(turn.d); else api.current?.stop() }, [turn])

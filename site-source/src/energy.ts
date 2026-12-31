@@ -270,11 +270,12 @@ export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamer
     else { last = 0; light(0); canvas.style.display = 'none' }
   }
   const wake = () => { if (!frame) { canvas.style.display = 'block'; frame = requestAnimationFrame(draw) } }
-  gl.compile(front, camera)
-  gl.compile(glow, camera)
-  draw(performance.now()) // once, so everything is ready before it's needed
+  // made in the background, then drawn once, so everything is ready before it's needed
+  let gone = false
+  const ready = Promise.all([gl.compileAsync(front, camera), gl.compileAsync(glow, camera)]).then(() => { if (!gone && !frame) draw(performance.now()) })
 
   return {
+    ready,
     // high and page: size of the binder; narrow: the opened cover on the left is outside the screen
     size(w: number, h: number, high: number, page: number, narrow: boolean) { if (full.x !== w || full.y !== h) { full.set(w, h); size.copy(full).multiplyScalar(ratio); gl.setSize(w, h); gl.setViewport(0, 0, size.x, size.y) } U = high; wide = page; half = narrow; core.set(page / 2, 0, 26) },
     // draws every kind of light once, in a single dot nobody sees: the first time is slow, and else that would be while the binder opens
@@ -302,6 +303,6 @@ export function energy(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamer
     detail(k: number) { if (k !== ratio) { ratio = k; size.copy(full).multiplyScalar(k); gl.setViewport(0, 0, size.x, size.y) } },
     dark() { want = 0; if (power) wake() },
     burst() { want = 0; opened = performance.now(); waves = 0; wake() },
-    stop() { blind.remove(); cancelAnimationFrame(frame); gl.dispose(); gl.forceContextLoss() },
+    stop() { gone = true; blind.remove(); cancelAnimationFrame(frame); gl.dispose(); gl.forceContextLoss() },
   }
 }
