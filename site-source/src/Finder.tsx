@@ -1,8 +1,9 @@
-import { CODE, version } from './codes'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CODE, real } from './codes'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { Search, X } from 'lucide-react'
-import { Pick } from './Edit'
+import { choice, Filters, MOVES, SHORT } from './Drill'
+import { GRADES, type Grade } from './saved'
 import { useCut } from './cut'
 import { Pokeball } from './Pokeball'
 import { eraIn, ERAS } from './era'
@@ -10,7 +11,7 @@ import { symbolOf } from './symbols'
 import shocked from './shocked.png'
 import sticker from './sticker.png'
 
-export type Found = { b: string; l: string; n: string; s: string; c: string; v: string; u?: string; h?: number; p?: string }
+export type Found = { b: string; l: string; n: string; s: string; c: string; v: string; u?: string; h?: number; p?: string; q?: number; i?: string[] }
 const MOST = 60 // so many rows at first, and again so many near the end of the list
 
 function Thumb({ u }: { u?: string }) {
@@ -23,33 +24,25 @@ function Stamp({ set, lang }: { set: string; lang?: string }) {
   return s && !broken ? <img className={`stamp ${s.dark ? 'flip' : ''} ${s.code ? 'code' : ''} ${s.big ? 'big' : ''}`} src={s.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(true)} /> : null
 }
 
-const OWN = ['All', 'Caught', 'Missing'] as const, ANY = 'All languages', EACH = 'All sets'
-export type Own = typeof OWN[number]
+export const CONDS = Object.keys(GRADES) as Grade[], WORN = 'Any condition', PLAIN = 'Binder order', SORTS = [PLAIN, 'Performers', 'Highest price', 'Lowest price'] as const
+export type Sort = typeof SORTS[number]
+const ANY = 'All languages', EACH = 'All sets'
+export type Own = 'caught' | 'all' | 'missing' | 'dupes' | 'other'
+export type View = { id: Own; label: string; icon: React.ComponentType }
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches
 
-// all, caught or missing: the light behind the chosen one slides over
-function Owned({ own, onOwn }: { own: Own; onOwn: (o: Own) => void }) {
-  const box = useRef<HTMLDivElement>(null), was = useRef<{ left: string; width: string } | null>(null)
-  useLayoutEffect(() => {
-    const b = box.current!.querySelector<HTMLElement>('[aria-pressed=true]')!, light = box.current!.querySelector('i')!, to = { left: `${b.offsetLeft}px`, width: `${b.offsetWidth}px` }
-    Object.assign(light.style, to)
-    if (was.current && !calm()) light.animate([was.current, to], { duration: 150, easing: 'ease-in' })
-    was.current = to
-  }, [own])
-  return <div className="owned" ref={box}><i aria-hidden />{OWN.map(o => <button key={o} type="button" aria-pressed={o === own} onMouseDown={e => e.preventDefault()} onClick={() => onOwn(o)}>{o}</button>)}</div>
-}
-
 // the search takes the place of the binder. Choosing a card takes it out, big
-export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, setsOf, find, isOther, onPick }: { open: boolean; touch: boolean; sets: string[]; onOpen: (o: boolean) => void; langs: string[]; setsOf: (lang: string, q: string) => string[]; find: (q: string, own: Own, lang: string, set: string) => T[]; isOther: (q: string) => boolean; onPick: (c: T, row: HTMLElement) => void }) {
+export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, setsOf, find, priced, isOther, onPick, views }: { views: readonly View[]; open: boolean; touch: boolean; sets: string[]; onOpen: (o: boolean) => void; langs: string[]; setsOf: (lang: string, q: string) => string[]; find: (q: string, own: Own, lang: string, set: string, grade: Grade | '', sort: Sort) => T[]; priced: boolean; isOther: (q: string) => boolean; onPick: (c: T, row: HTMLElement) => void }) {
   const [q, setQ] = useState(''), [on, setOn] = useState(0), list = useRef<HTMLDivElement>(null)
-  const [most, setMost] = useState(MOST), asked = q.trim(), [own, setOwn] = useState<Own>('All'), [lang, setLang] = useState(ANY), [set, setSet] = useState(EACH), some = !!asked || own !== 'All' || lang !== ANY || set !== EACH
-  const all = some && open ? find(asked, own, lang === ANY ? '' : lang, set === EACH ? '' : set) : [], rows = all.slice(0, most)
-  const era = eraIn(asked), which = /^eras?$/i.test(asked) && own === 'All' && lang === ANY && set === EACH
+  const [most, setMost] = useState(MOST), asked = q.trim(), [own, setOwn] = useState<Own>('all'), [lang, setLang] = useState(ANY), [set, setSet] = useState(EACH), [grade, setGrade] = useState<Grade | typeof WORN>(WORN), [order, setSort] = useState<Sort>(PLAIN), sort = priced ? order : PLAIN
+  const plain = own === 'all' && lang === ANY && set === EACH && grade === WORN && sort === PLAIN, some = !!asked || !plain
+  const all = some && open ? find(asked, own, lang === ANY ? '' : lang, set === EACH ? '' : set, grade === WORN ? '' : grade, sort) : [], rows = all.slice(0, most)
+  const era = eraIn(asked), which = /^eras?$/i.test(asked) && plain
   const names = useMemo(() => open ? setsOf(lang === ANY ? '' : lang, asked) : [], [open, lang, era]) // eslint-disable-line react-hooks/exhaustive-deps
   const sift = () => { setOn(0); list.current?.scrollTo(0, 0) }
   // the cards ease in with every other filter
-  useEffect(() => { if (!calm()) list.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-in' }) }, [own, lang, set])
-  useEffect(() => { if (open) { setQ(''); setOn(0); setOwn('All'); setLang(ANY); setSet(EACH) } }, [open])
+  useEffect(() => { if (!calm()) list.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-in' }) }, [own, lang, set, grade, sort])
+  useEffect(() => { if (open) { setQ(''); setOn(0); setOwn('all'); setLang(ANY); setSet(EACH); setGrade(WORN); setSort(PLAIN) } }, [open])
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [on])
   // phones: the part of the screen that the keyboard leaves free, so the results never hide behind it
   const [free, setFree] = useState<[number, number]>()
@@ -62,7 +55,7 @@ export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, sets
     return () => { v.removeEventListener('resize', see); v.removeEventListener('scroll', see) }
   }, [open, touch])
   const other = !!asked && !all.length && isOther(asked)
-  useEffect(() => setMost(MOST), [asked, own, lang, set, open])
+  useEffect(() => setMost(MOST), [asked, own, lang, set, grade, sort, open])
   // on a phone the keyboard goes away first, so it isn't back when the card is
   const take = (c: T, row: HTMLElement) => { if (touch) (document.activeElement as HTMLElement | null)?.blur(); onPick(c, row) }
   const key = (e: React.KeyboardEvent) => {
@@ -81,13 +74,17 @@ export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, sets
               role="combobox" aria-expanded={rows.length > 0} aria-controls="found" aria-activedescendant={rows.length ? `found-${on}` : undefined}
               value={q} onChange={e => { setQ(e.target.value); setOn(0); list.current?.scrollTo(0, 0) }} onKeyDown={key} />
             {some && !which && <span aria-live="polite">{all.length}</span>}
+            <Filters list={[
+              // the same list as in the menu of the binder. All Pikas starts over there too
+              choice({ label: 'Show', value: own, plain: 'all', all: views.map(v => v.id), names: Object.fromEntries(views.map(v => [v.id, v.label])), icons: Object.fromEntries(views.map(v => [v.id, v.icon])), look: 'listed', onPick: o => { setOwn(o); if (o === 'all') { setLang(ANY); setSet(EACH); setSort(PLAIN) } if (o === 'all' || o === 'missing') setGrade(WORN); sift() } }),
+              choice({ label: 'Language', value: lang, plain: ANY, all: [ANY, ...langs], names: { ...SHORT, ...CODE }, main: [ANY, 'English', 'Japanese'], tips: Object.fromEntries(langs.map(l => [l, l])), onPick: l => { setLang(l); if (l !== ANY && !setsOf(l, asked).includes(set)) setSet(EACH); sift() } }),
+              // only a card I have has a condition
+              choice<Grade | typeof WORN>({ label: 'Condition', value: grade, plain: WORN, all: [WORN, ...CONDS], names: SHORT, main: [WORN, 'NM', 'LP'], tips: GRADES, onPick: g => { setGrade(g); if (g !== WORN && own === 'missing') setOwn('all'); sift() } }),
+              ...priced ? [choice({ label: 'Sort', value: sort, plain: PLAIN, all: SORTS, tips: MOVES, look: 'long', onPick: v => { setSort(v); sift() } })] : [],
+              choice({ label: 'Set', value: set, plain: EACH, all: [EACH, ...names], look: 'long', onPick: v => { setSet(v); sift() } }),
+            ]} />
             <button type="button" title="Back to the binder" aria-label="Close search" onClick={e => { e.preventDefault(); onOpen(false) }}><X /></button>
           </label>
-          <div className="sift">
-            <Owned own={own} onOwn={o => { setOwn(o); sift() }} />
-            <Pick label="Language" show={lang === ANY ? 'Language' : undefined} value={lang} all={[ANY, ...langs]} onPick={l => { setLang(l); if (l !== ANY && !setsOf(l, asked).includes(set)) setSet(EACH); sift() }} />
-            <Pick label="Set" show={set === EACH ? 'Set' : undefined} value={set} all={[EACH, ...names]} onPick={v => { setSet(v); sift() }} />
-          </div>
           {(!some || which) && (
             <div className="sets" role="group" aria-label={which ? 'Eras' : 'Sets'}>
               {/* on a PC the cursor stays in the search; on a phone the keyboard goes away, so u see the results */}
@@ -101,8 +98,8 @@ export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, sets
                   <Thumb u={c.u} />
                   <div>
                     <b>{c.n}{(c.h || c.p) && <i role="img" aria-label="Caught" title="Caught"><Pokeball /></i>}</b>
-                    <p className="of"><Stamp set={c.s} lang={c.l} /><span>{[c.s, c.c].filter(Boolean).join(', ')}</span></p>
-                    <p>{[CODE[c.l], version(c)].filter(Boolean).join('\u2002')}</p>
+                    <p className="of"><Stamp set={real(c).s} lang={real(c).l} /><span>{[real(c).s, real(c).c].filter(Boolean).join(', ')}</span></p>
+                    <p>{[CODE[real(c).l], real(c).v].filter(Boolean).join('\u2002')}</p>
                   </div>
                 </div>
               ))}

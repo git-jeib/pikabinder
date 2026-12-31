@@ -22,6 +22,8 @@ const shine=(set,file,kind)=>['https://cdn.malie.io/file/malie-io/tcgl/cards/png
 const KINDS={'English|Sword & Shield Promos|SWSH061':'plain','English|Sword & Shield Promos|SWSH285':'plain','Japanese|VMAX Climax|045/184':'plain','English|Vivid Voltage|044/185':'ridges',
 'English|Celebrations|005/025':'plain','English|Celebrations|006/025':'plain','English|Celebrations|007/025':'ridges','English|Celebrations|008/025':'plain','English|Pokémon GO|028/078':'stripes',
 'English|Scarlet & Violet Promos|SVP027':'pillar','Japanese|MEGA Dream ex|044/193':'pillar',"English|McDonald's Collection 2023|006/015":'confetti',"English|McDonald's Collection 2024|002/015":'confetti'};
+// sets of that data with cards that had no holo yet: sun pillars on the ex and art cards, a flat mirror on the reverse ones
+const TCGL={'Paldea Evolved':'sv2','Paldean Fates':'sv4-5','151':'sv3-5','Temporal Forces':'sv5','Scarlet & Violet Promos':'svbsp','Surging Sparks':'sv8','Prismatic Evolutions':'sv8-5','Ascended Heroes':'me2-5'};
 out.forEach(o=>{
 if(o.v=='Holo'&&KINDS[[o.l,o.s,o.c].join('|')])o.g=['',KINDS[[o.l,o.s,o.c].join('|')]];
 // the Japanese 30th cards have the same art as the English ones, 6 numbers later
@@ -29,6 +31,9 @@ if(o.s=='30th Celebration'&&o.v=='Holo'&&(o.l=='English'||o.l=='Japanese')){cons
 if(e>=23&&e<=52)o.g=shine('me5-5',String(e).padStart(3,'0')+'_std',o.l=='English'?'bursts':'fireworks');else if([53,54,149,150].includes(e))o.g=shine('me5-5',String(e).padStart(3,'0')+'_std','pillar')}
 if(o.l!='English')return;
 {const a={'Pokémon GO':'go',"McDonald's Collection 2023":'mcd23',"McDonald's Collection 2024":'mcd24'}[o.s];if(a&&o.g)o.g[0]='art:'+a} // only the art shines, behind Pikachu
+if(o.s=='30th Celebration: Classic Collection')o.g=[o.c=='1/30'?'art:classic':'','dust']; // sparkle dust all over the card
+if(!o.g&&TCGL[o.s]&&/Holo/.test(o.v)){const n=o.c.replace(/\D*(\d+).*/,'$1').padStart(3,'0'),back=/Reverse|Cosmos/.test(o.v);o.g=shine(TCGL[o.s],n+(back?'_ph':'_std'),/Cosmos/.test(o.v)?'cosmos':back?'mirror':'pillar')}
+if(o.s=='Prismatic Evolutions'&&o.c=='028/131'&&o.g)o.g[1]='stars'; // stars in three shapes
 if(o.s=='Evolving Skies'&&o.c=='049/203'&&o.v=='Reverse Holo')o.g=['art:reverse','plain']; // its picture has the lightning tiles in it already
 if(o.s=='Paldea Evolved'&&o.c=='062/193'&&o.v=='Reverse Holo')o.g=shine('sv2','062_ph','mirror');
 if(o.s=='Ascended Heroes'&&o.c=='055/217'&&o.v=='Friend Ball Holo')o.g=shine('me2-5','055_ph','friend')});
@@ -43,7 +48,7 @@ const MINE={
 'Chinese 045/103':['M6aF 045/103','30th Celebration','2026','https://cdn.shopify.com/s/files/1/0719/8434/9485/files/tw00019957.png?v=1797513729&width=733'],
 'Chinese VMAX 020/024':['CSDC 020/024','CSDC','','https://tcg.mik.moe/static/img/CSDC/020.png'],
 'Chinese 001/SV-P':['001/SV-P','SV-P Promo','2022','https://pokumon.com/wp-content/uploads/2026/03/CN_001SV-P.png','Scarlet & Violet logo stamp'],
-'Korean 024/098':['S12 024/098','Paradigm Trigger','']};
+'Korean 024/098':['S12 024/098','Paradigm Trigger','','https://i.ebayimg.com/images/g/aUkAAeSwIgFrBhJ3/s-l1600.webp#cut=38,36,35,39,34']};
 // the English 25th one is on its way, so the Chinese one gets a place of its own right after it
 {const i=out.findIndex(o=>o.p=='Chinese 001/028'),o=out[i],[k,set,year,u]=MINE[o.p];
 out.splice(i+1,0,{...o,l:'Chinese',s:set,c:'001/028',u,h:1,r:year,k,p:undefined});delete o.p;delete MINE['Chinese 001/028']}

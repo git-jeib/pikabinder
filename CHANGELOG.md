@@ -20,25 +20,43 @@
 - The Friend Ball Pikachu has its real holo: one big ball in the middle with a mirror shine. The 30th Celebration cards, English and Japanese, have their fireworks holo with big bright bursts and glitter, and the ex cards their pillars of light. These only shine where the printed card does.
 - The Chinese 25th anniversary Pikachu 001/028 has its own place now, and all the 25th full art ones are next to the Base Set Pikachu. The English Celebrations 005/025 shows its own card again.
 - More holos look like their own kind: soft moving colors on Sword & Shield cards, raised lines like a fingerprint on the VMAX cards, thin stripes inside the art of the Pokémon GO holo, blocks behind Pikachu and on the border of the McDonald's cards, bubbles and star dots on the Holiday Calendar 2023 Pikachu and a mirror on the Paldea Evolved reverse. They run smoother too.
+- Prices for the two 30th Celebration Classic Collection cards.
+- The search knows the nicknames of cards, like Burgerchu, Treekachu, Chonkachu and Van Gogh.
+- Sort by price, highest or lowest first, or by performers: the cards that went up the most since last week. And show only one condition: in the menu of the binder and in the search.
+- An arrow and the change since last week next to the price of an opened card.
+- The holo of more cards: sparkle dust all over the 30th Celebration Classic Collection, the most in the art and on the border, a moving sheen with stars in three shapes on the Prismatic Evolutions Pikachu ex 028/131, pillars of light on other new ex and art cards, a flat mirror or bubbles on the newer reverse holos.
 
 ### Changed
 - Search opens in place of the binder instead of a pop-up, and a card you choose opens zoomed in.
 - The logo and card menu are on the left, the other buttons on the right.
+- Opening the binder looks more like real life: bright yellow light that slowly fades like in a camera, an even glow out of the zipper, thin lightning, hot sparks that cool down and fall, and dust floating in the light.
 - Shorter, clearer instructions on the inside of the cover.
 - The graph changes smoothly when you choose another time, and the dot glides along the line when you point at it.
 - The counter also counts the non-TCG cards and the ones caught in another language. The non-TCG ones are at the end of All Pikas too.
 - The wear on the back of a card fits its condition better: LP has dots you barely see, MP a few clear dots, HP more dots and a bit of whitening, and DMG is worn all over with a torn corner. None of them has creases anymore. The dots are the whitening, right on the edges.
-- A worn card at the market price shows the full market price and how many percent its condition takes off. The total and the graph count the lower price.
+- A worn card shows its full price and how many percent its condition takes off, also with a price you typed. Another condition only changes the percentage. The total and the graph count the lower price.
 - Price and condition are one field when you edit a card. It shows the full market price, with the percentage next to the condition. The x that removes a copy is next to the field, not on it.
-- The Save button gets small lightning when the mouse is on it.
+- The Save button only gets a bit lighter under the mouse, without lightning.
+- The tips like "Unzip me!" are plain white with a dark edge.
+- The menu of the binder and the Filter menu of the search show the main choices and the ones you picked, the others after More. The sort opens below its own row. All Pikas also clears the language, condition and sort.
+- The Filter button is inside the search field. It opens the same menu as the binder, with Missing and the sets added, and starts on All Pikas.
+- A card you have in another language shows up in the search with its own set, number and language.
+- The set symbols in the search are fainter.
+- On an opened card a click on any of its text opens the edit form.
+- The graph is much bigger, with more space, fewer lines in the grid and a glowing blue and violet line with a glowing dot on it. Lightning shoots along the line to the dot in fast bursts.
+- Buttons, menus, filters and fields are simple and flat: rounded rectangles with a faint outline.
+- An opened card has no x at the top anymore. Click next to it or press Escape to put it back.
+- A deck name that is already in the name of the set is not shown twice.
 - The empty search shows popular sets, the newest first.
 - An opened card is bigger and more in the center. It gets smaller and moves aside when you edit it.
 - The non-TCG cards show the name of their real game: Pokémon Taruka, Pokémon Old Maid and Pokémon 99.
-- The Chinese Pikachu VMAX and the Chinese 001/SV-P show their own pictures. The second one also says it has the logo stamp.
+- The Chinese Pikachu VMAX, the Chinese 001/SV-P and the Korean Paradigm Trigger 024/098 show their own pictures. The Chinese 001/SV-P also says it has the logo stamp.
 - The owner can hide all prices with one switch, the eye on the graph page. Everything stays in place, only the numbers turn into dots. Visitors then can’t get them from the database either.
 - Long search results load more cards when you scroll down.
 
 ### Fixed
+- Some pictures stayed empty for a long time.
+- A yellow strip next to the spine while the binder closes.
 - A dark shadow covered half of the card while it was flipping.
 
 ### Removed

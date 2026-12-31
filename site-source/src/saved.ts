@@ -13,6 +13,8 @@ export const part = (grade: Grade) => (100 - (CUT[grade] ?? 0)) / 100
 export const MONEY = ['PHP', 'USD', 'EUR', 'JPY'] as const
 export type Money = typeof MONEY[number]
 export type Item = [grade: Grade, price: number | null] // one copy of a card
+// the price of a copy as if it was Near Mint: a price I typed is saved with the part for its condition already taken off
+export const full = ([grade, price]: Item) => price == null ? null : Math.round(price / part(grade) * 100) / 100
 export type Saved = { caught: boolean; items: Item[] | null; currency: Money | null }
 type Row = Saved & { card: string }
 

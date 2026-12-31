@@ -1,11 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Current } from './Zap'
+import type { P } from './bolts'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Pick } from './Edit'
 import { Eye, EyeOff } from 'lucide-react'
+import { Slide } from './Slide'
 import { cost, masked, MONEY, type Money } from './saved'
 import type { Point } from './market'
 
 const RANGES = [['1M', 1, 'in the last month'], ['3M', 3, 'in the last 3 months'], ['6M', 6, 'in the last 6 months'], ['1Y', 12, 'in the last year'], ['All', 0, '']] as const
-const TOP = 24, LOW = 24, SIDE = 8, CELL = 40
+// above the line there's room for Pikachu, and at the end of it too
+const TOP = 30, LOW = 26, SIDE = 16, CELL = 76
 const at = (day: string) => Date.parse(day) // days are counted in UTC, so none is longer than another
 const week = (day: string) => Math.floor(at(day) / 6048e5) // Thursday to Wednesday
 const date = (day: string, year = true) => new Date(at(day)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(year && { year: 'numeric' }) })
@@ -54,7 +58,7 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
   useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current!); return () => o.disconnect() }, [])
   // the binder lies below, its top still shows: scroll or swipe to get there
   // phones: it fits between the logo and the buttons, which stay around the binder (free: from where, how high)
-  const H = free ? Math.max(90, Math.min(320, free[1] - 166)) : Math.max(100, Math.min(320, tall - 390))
+  const H = free ? Math.max(110, Math.min(420, free[1] - 178)) : Math.max(100, Math.min(560, tall - 330))
   const page = useRef<HTMLElement>(null), pull = useRef(0)
   useEffect(() => {
     if (!out) return
@@ -116,12 +120,15 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
   const { xy, lines, left } = useMemo(() => {
     const v = seen.map(p => p.value), low = Math.min(...v), high = Math.max(...v), a = at(seen[0].day), all = at(seen.at(-1)!.day) - a
     const y = (n: number) => high > low ? TOP + (high - n) / (high - low) * (H - TOP - LOW) : H / 2
-    const lines = high > low ? rounds(low, high, Math.max(2, Math.floor(H / 52))).map(([n, text]) => ({ y: y(n), text })) : []
+    const lines = high > low ? rounds(low, high, Math.max(2, Math.floor(H / 74))).map(([n, text]) => ({ y: y(n), text })) : []
     const left = lines.length ? 12 + 6.8 * Math.max(...lines.map(l => l.text.length)) : 0
     return { lines, left, xy: seen.map(p => [all ? left + (at(p.day) - a) / all * (w - SIDE - left) : w - SIDE, y(p.value)]) }
   }, [seen, w, H])
+  // the yellow dot on the line, with its glow
+  const ball = useRef<SVGCircleElement>(null), glow = useRef<SVGCircleElement>(null), sliding = useRef(false)
+  const place = useCallback((x: number, y: number) => { for (const c of [ball, glow]) { c.current?.setAttribute('cx', String(x)); c.current?.setAttribute('cy', String(y)) } }, [])
   // another time or currency: the line turns into the new one, 150ms ease in
-  const wave = useRef<SVGPathElement>(null), fill = useRef<SVGPathElement>(null), ball = useRef<SVGCircleElement>(null), glow = useRef<SVGCircleElement>(null), was = useRef<{ w: number; H: number; y: number[] } | null>(null)
+  const wave = useRef<SVGPathElement>(null), fill = useRef<SVGPathElement>(null), was = useRef<{ w: number; H: number; y: number[] } | null>(null)
   useLayoutEffect(() => {
     const old = was.current, line = wave.current
     if (!line || xy.length < 2) { was.current = null; return }
@@ -137,12 +144,13 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
       was.current = { w, H, y }
       const d = t < 1 ? y.map((v, i) => `${i ? 'L' : 'M'}${left + step * i} ${v}`).join('') : smooth(xy)
       line.setAttribute('d', d); fill.current?.setAttribute('d', under(d, xy, H))
-      if (ball.current?.dataset.end) for (const c of [ball, glow]) c.current?.setAttribute('cy', String(y[STEPS]))
+      sliding.current = t < 1
+      if (ball.current?.dataset.end) place(end[0], y[STEPS])
       if (t < 1) frame = requestAnimationFrame(draw)
     }
     draw(performance.now())
-    return () => cancelAnimationFrame(frame)
-  }, [xy, w, H])
+    return () => { sliding.current = false; cancelAnimationFrame(frame) }
+  }, [xy, w, H, place])
   const here = on === null ? null : Math.min(on, seen.length - 1), dot = xy[here ?? xy.length - 1]
   // the dot glides along the line to where I point, the fill and the box go with it
   const hair = useRef<SVGPathElement>(null), sofar = useRef<SVGRectElement>(null), tag = useRef<HTMLDivElement>(null), spot = useRef<{ x: number; off: number; xy: number[][] } | null>(null)
@@ -151,30 +159,33 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
   const told = shown.current === null ? null : Math.min(shown.current, seen.length - 1), aim = dot[0]
   useLayoutEffect(() => {
     if (xy.length < 2 || !w) { spot.current = null; return }
-    const m = bends(xy), box = tag.current?.offsetWidth ?? 0, off = aim > w - 170 ? -box - 12 : 12, old = spot.current
+    const m = bends(xy), box = tag.current?.offsetWidth ?? 0, off = aim > w - 190 ? -box - 34 : 34, old = spot.current
     const now = old && old.xy === xy && !matchMedia('(prefers-reduced-motion: reduce)').matches ? old : { x: aim, off, xy }
     // the box starts on its own side when it comes up
     if (tag.current && !tag.current.style.left) now.off = off
     spot.current = now
     const put = () => {
       const y = level(xy, m, now.x), rest = here === null && now.x === aim
-      if (!rest || old?.xy === xy) for (const c of [ball, glow]) { c.current?.setAttribute('cx', String(now.x)); c.current?.setAttribute('cy', String(y)) }
+      if (!(rest && sliding.current)) place(now.x, y)
       hair.current?.setAttribute('d', `M${now.x} 1V${H - 1}`)
       sofar.current?.setAttribute('width', String(rest ? w : now.x))
       if (tag.current) { tag.current.style.left = `${now.x + now.off}px`; tag.current.style.top = `${Math.max(0, Math.min(H - 62, y + 6))}px` }
     }
     let frame = 0, last = performance.now()
     const go = (time: number) => {
-      const k = 1 - Math.exp(-Math.max(0, time - last) / 45)
+      const past = Math.min(50, Math.max(0, time - last)), k = 1 - Math.exp(-past / 45)
       last = time
       now.x += (aim - now.x) * k; now.off += (off - now.off) * k
-      if (Math.abs(aim - now.x) < 0.3 && Math.abs(off - now.off) < 0.3) { now.x = aim; now.off = off } else frame = requestAnimationFrame(go)
+      if (Math.abs(aim - now.x) < 0.3 && Math.abs(off - now.off) < 0.3) { now.x = aim; now.off = off }
+      frame = now.x === aim && now.off === off ? 0 : requestAnimationFrame(go)
       put()
     }
     put()
     if (now.x !== aim || now.off !== off) frame = requestAnimationFrame(go)
     return () => cancelAnimationFrame(frame)
-  }, [here, aim, xy, w, H])
+  }, [here, aim, xy, w, H, place])
+  // the line as points, for the electricity on it
+  const wired = useMemo((): P[] => { if (xy.length < 2) return []; const m = bends(xy), from = xy[0][0], to = xy.at(-1)![0], n = Math.max(2, Math.ceil((to - from) / 3)); return Array.from({ length: n + 1 }, (_, i) => { const x = from + (to - from) * i / n; return [x, level(xy, m, x)] }) }, [xy])
   const cells = Math.max(3, Math.round((w - left) / CELL))
   const say = (n: number) => cost(Math.round(n * (money === 'JPY' ? 1 : 100)) / (money === 'JPY' ? 1 : 100), money)
   const by = last.value - first.value, sign = by < 0 ? '−' : '+'
@@ -198,17 +209,21 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
               {many && <>
                 <defs>
                   <pattern id="checks" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h2v2H0zM2 2h2v2H2z" /></pattern>
+                  <linearGradient id="volt" gradientUnits="userSpaceOnUse" x1={left} y1="0" x2={w} y2="0"><stop stopColor="#7a3dff" /><stop offset=".5" stopColor="#2f9bff" /><stop offset="1" stopColor="#5fd6ff" /></linearGradient>
+                  <linearGradient id="haze" gradientUnits="userSpaceOnUse" x1="0" y1={TOP} x2="0" y2={H}><stop stopColor="#7a3dff" stopOpacity=".34" /><stop offset="1" stopColor="#2f9bff" stopOpacity="0" /></linearGradient>
                   <clipPath id="so-far"><rect ref={sofar} width={w} height={H} /></clipPath>
+                  <path ref={fill} id="worth-fill" d={under(smooth(xy), xy, H)} /><path ref={wave} id="worth-line" d={smooth(xy)} />
                 </defs>
-                <g clipPath="url(#so-far)"><path ref={fill} className="checked" d={under(smooth(xy), xy, H)} /><path ref={wave} id="worth-line" className="wave" d={smooth(xy)} /></g>
-                <use href="#worth-line" className="later" />
+                <use href="#worth-line" className="wave later" />
+                <g clipPath="url(#so-far)"><use href="#worth-fill" fill="url(#haze)" /><use href="#worth-fill" className="checked" /><use href="#worth-line" className="wave halo" /><use href="#worth-line" className="wave" /><use href="#worth-line" className="wave core" /></g>
               </>}
-              {!veiled && <><circle ref={glow} className="dotglow" cx={dot[0]} cy={dot[1]} r="11" />
+              {many && !veiled && <Current line={wired} dot={ball} />}
+              {!veiled && <><circle ref={glow} className="dotglow" cx={dot[0]} cy={dot[1]} r="10" />
               <circle ref={ball} data-end={here === null || undefined} cx={dot[0]} cy={dot[1]} r="5" /></>}
             </svg>}
             {told !== null && many && <div ref={tag} className={here === null ? 'tag' : 'tag on'} aria-hidden><span>{date(seen[told].day)}</span><b>{say(seen[told].value)}</b></div>}
           </div>
-          <div className="ranges" role="group" aria-label="Time">{RANGES.map(([r], i) => <button key={r} aria-pressed={i === range} onClick={() => { setRange(i); setOn(null) }}>{r}</button>)}</div>
+          <div className="ranges"><Slide label="Time" all={RANGES.map(([r]) => r)} value={RANGES[range][0]} onPick={v => { setRange(RANGES.findIndex(([r]) => r === v)); setOn(null) }} /></div>
     </section>
   )
 }

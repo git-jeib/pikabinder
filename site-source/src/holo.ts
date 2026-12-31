@@ -52,6 +52,30 @@ const DRAW: Record<string, (g: Pen, rnd: () => number) => void> = {
   },
   // wide soft pillars of light, without any edge
   pillar: g => { for (let x = 0; x < W; x++) { const k = x / W, v = 0.5 + 0.28 * Math.sin(k * 31) + 0.22 * Math.sin(k * 53 + 2); g.fillStyle = ink(k * 1.7, k * 0.99, 0.12 + 0.5 * v * v); g.fillRect(x, 0, 1, H) } },
+  // the ex cards of Scarlet & Violet: a soft sheen that moves sideways, with stars in three shapes spread over it: four points, eight points, and a burst of uneven round rays
+  stars: (g, rnd) => {
+    for (let x = 0; x < W; x++) { const k = x / W; g.fillStyle = ink(k * 1.2, k * 0.99, 0.1 + 0.12 * (0.5 + 0.5 * Math.sin(k * 19))); g.fillRect(x, 0, 1, H) }
+    for (let n = 0; n < 900; n++) { g.fillStyle = ink(rnd(), rnd() * 0.99, 0.3 + rnd() * 0.4); g.beginPath(); g.arc(rnd() * W, rnd() * H, 0.6 + rnd() * 0.8, 0, 7); g.fill() }
+    const all: [number, number, number][] = []
+    g.lineCap = 'round'
+    for (let n = 0; n < 9000 && all.length < 620; n++) {
+      // the big ones get their place first, then the smaller ones between them
+      const r = n < 500 ? 15 + rnd() * 7 : n < 2500 ? 9 + rnd() * 5 : 5 + rnd() * 3, x = rnd() * W, y = rnd() * H
+      if (!all.every(o => Math.hypot(o[0] - x, o[1] - y) > (o[2] + r) * 1.15)) continue
+      all.push([x, y, r])
+      const kind = Math.floor(rnd() * 3), turn = kind < 2 ? 0 : rnd() * 7
+      g.fillStyle = g.strokeStyle = ink(rnd(), rnd() * 0.99, 1); g.beginPath()
+      if (kind < 2) {
+        const points = kind ? 8 : 4
+        for (let i = 0; i < points * 2; i++) { const a = turn + (i * Math.PI) / points, far = i % 2 ? r * (kind ? 0.24 : 0.16) : kind && i % 4 ? r * 0.62 : r; g.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far) }
+        g.fill()
+      } else {
+        g.lineWidth = r * 0.15
+        for (let i = 0; i < 12; i++) { const a = turn + ((i + rnd() * 0.3) * Math.PI) / 6, far = r * (0.72 + rnd() * 0.28); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far) }
+        g.stroke()
+      }
+    }
+  },
   // thin stripes from top to bottom, neighbors light up together so the light walks over the card
   stripes: (g, rnd) => { for (let x = 0; x < W; x += 5) { g.fillStyle = ink(x / 330 + rnd() * 0.05, (x / W) * 0.99, 0.5 + rnd() * 0.16); g.fillRect(x, 0, 3, H) } },
   // cosmos: bubbles of all sizes with star dots between them, each one lights up at its own angle
@@ -70,6 +94,12 @@ const DRAW: Record<string, (g: Pen, rnd: () => number) => void> = {
       g.fill()
     }
   },
+  // fine sparkle dust, close together: the paper of the 30th Celebration Classic Collection. Read from the picture
+  dust: (g, rnd) => {
+    for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) if (rnd() < 0.8) { const r = 0.9 + rnd() * 1.1; g.fillStyle = ink(rnd(), rnd() * 0.99, 0.25 + rnd() ** 2 * 0.75); g.beginPath(); g.ellipse(x + rnd() * 3, y + rnd() * 3, r * 1.25, r * 0.8, rnd() * 3, 0, 7); g.fill() }
+    // some bigger ones that catch the light
+    for (let n = 0; n < 5200; n++) { const r = 1.7 + rnd() ** 2 * 1.9; g.fillStyle = ink(rnd(), rnd() * 0.99, 0.95); g.beginPath(); g.ellipse(rnd() * W, rnd() * H, r * 1.2, r * 0.85, rnd() * 3, 0, 7); g.fill() }
+  },
   // small blocks
   confetti: (g, rnd) => { for (let y = 0; y < H; y += 15) for (let x = 0; x < W; x += 15) if (rnd() < 0.62) { g.fillStyle = ink(rnd(), rnd(), 0.3 + rnd() * 0.6); g.fillRect(x + 1, y + 1, 13, 13) } },
   // no pattern, only the soft colors: for pictures that show their own already
@@ -77,7 +107,7 @@ const DRAW: Record<string, (g: Pen, rnd: () => number) => void> = {
 }
 
 const VERTEX = 'attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}'
-const PIXEL = `precision highp float;varying vec2 u;uniform sampler2D art,map;uniform vec2 t;uniform float kind,up,rest;
+const PIXEL = `precision highp float;varying vec2 u;uniform sampler2D art,map;uniform vec2 t;uniform float kind,up,rest,more;
 vec3 rainbow(float h){return .5+.5*cos(6.2832*(h+vec3(0.,.33,.67)));}
 float band(float x){x=fract(x)*8.;float a=.39,b=.96;return mix(a,b,.5-.5*cos(x*3.1416))*(.86+.14*cos(x*.7854));}
 void main(){
@@ -95,7 +125,7 @@ void main(){
   // stripes and pillars go from top to bottom, so there the light only moves sideways
   if(up>.5){near=exp(-(u.x-l.x)*(u.x-l.x)*4.5);turn=t.x*1.1+t.y*.35+u.x*.55;}
   float flash=pow(.5+.5*cos(6.2832*(a.g-turn)),2.);
-  float lit=a.a*(.2+rest+1.1*flash)*(.5+rest+.6*near);
+  float lit=a.a*(.2+rest+1.1*flash)*(.5+rest+.6*near)*more;
   vec3 c=mix(rainbow(a.b+turn*.8),vec3(1.),.3+.4*flash*near);
   float sheen=(.09+.15*lean)*(.35+.65*near);vec3 soft=rainbow(dot(u,vec2(.8,.55))+dot(t,vec2(.5,.4)));
   if(kind>2.5){
@@ -113,7 +143,9 @@ void main(){
 }`
 
 // a holo shines in the art behind Pikachu, not on it: the outline of what stands in front, read from the picture. Some have it on their silver border too
-const ART: Record<string, { front: string; border?: number; around?: boolean }> = {
+const ART: Record<string, { front: string; border?: number; around?: boolean; soft?: number }> = {
+  // the whole card is foil: the art and the border sparkle the most, the part with the text less
+  classic: { front: '', soft: 0.3, border: 40 },
   go: { front: 'M74 148L123 152L193 172L242 193L270 211L263 265L249 310L291 312L312 300L305 274L312 250L326 211L347 193L375 172L438 163L501 155L564 157L606 175L557 190L480 202L480 250L494 274L501 350L487 373L473 395L494 409L466 420L410 425L382 466L361 466L319 418L305 373L263 350L256 332L200 325L221 285L221 272L109 262L102 225L74 160ZM550 384L592 374L683 380L683 472L578 472L550 430Z' },
   calendar: { front: 'M381 101L551 101L536 120L501 131L471 135L446 146L441 161L456 186L461 211L481 231L521 246L561 246L566 231L571 206L576 186L581 161L586 141L606 126L626 141L631 171L631 206L621 226L606 240L591 256L581 276L591 306L601 336L611 361L621 376L606 396L591 416L581 436L591 461L576 474L541 469L511 461L471 445L451 436L426 466L406 472L381 456L376 436L391 411L376 386L371 356L361 326L351 306L311 301L266 291L251 276L266 246L286 221L321 211L346 206L311 186L306 161L306 139L331 146L351 161L371 186L381 206L391 181L371 156L371 121ZM161 101L201 101L211 126L246 136L251 166L251 216L231 236L221 256L181 263L141 254L126 236L106 226L96 206L106 186L111 166L101 151L121 141L156 136ZM101 351L161 351L201 366L226 386L216 416L201 440L171 466L141 478L101 466L86 436L91 396L86 366Z' },
   // a reverse holo is the other way: everything but the art
@@ -122,9 +154,9 @@ const ART: Record<string, { front: string; border?: number; around?: boolean }> 
   mcd24: { front: 'M226 101L256 101L246 156L281 176L291 206L296 250L301 206L311 176L331 176L326 216L331 254L361 250L371 221L411 214L416 250L406 264L426 288L461 296L481 262L481 206L536 171L591 121L606 121L601 206L551 226L521 256L501 275L491 300L491 340L506 356L526 376L526 393L441 385L421 398L396 418L361 418L311 398L321 376L291 356L261 338L241 306L201 275L216 256L226 216L211 176L201 131Z', border: 28 },
 }
 const behind = (name: string) => {
-  const c = document.createElement('canvas'), g = c.getContext('2d')!, { front, border: b, around } = ART[name]
+  const c = document.createElement('canvas'), g = c.getContext('2d')!, { front, border: b, around, soft } = ART[name]
   c.width = W; c.height = H; g.fillStyle = g.strokeStyle = '#fff'
-  if (around) g.fillRect(0, 0, W, H); else g.fillRect(59, 101, 616, 379)
+  if (around) g.fillRect(0, 0, W, H); else if (soft) { g.fillRect(90, 133, 556, 393); g.lineWidth = b! * 2; g.strokeRect(0, 0, W, H); g.globalAlpha = soft; g.globalCompositeOperation = 'destination-over'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; return c } else g.fillRect(59, 101, 616, 379)
   g.globalCompositeOperation = 'destination-out'; g.filter = 'blur(1.5px)'; g.fill(new Path2D(front)); g.filter = 'none'; g.globalCompositeOperation = 'source-over'
   if (b) { g.lineWidth = b * 2; g.strokeRect(0, 0, W, H) }
   return c
@@ -162,7 +194,7 @@ export function holo(canvas: HTMLCanvasElement, where: string, kind: string) {
   Promise.all([art(kind), where.startsWith('art:') ? behind(where.slice(4)) : where ? load(where).catch(() => null) : null]).then(([pattern, map]) => {
     if (gone) return
     texture(0, 'art', pattern); texture(1, 'map', map)
-    gl.uniform1f(gl.getUniformLocation(program, 'kind'), { friend: 2, mirror: 1, ridges: 3 }[kind] ?? 0); gl.uniform1f(gl.getUniformLocation(program, 'up'), +(kind === 'stripes' || kind === 'pillar')); gl.uniform1f(gl.getUniformLocation(program, 'rest'), kind === 'bursts' ? 0.2 : 0)
+    gl.uniform1f(gl.getUniformLocation(program, 'kind'), { friend: 2, mirror: 1, ridges: 3 }[kind] ?? 0); gl.uniform1f(gl.getUniformLocation(program, 'up'), +['stripes', 'pillar', 'stars'].includes(kind)); gl.uniform1f(gl.getUniformLocation(program, 'rest'), kind === 'bursts' ? 0.2 : 0); gl.uniform1f(gl.getUniformLocation(program, 'more'), { dust: 1.9, stars: 1.7 }[kind] ?? 1)
     ready = true
   }).catch(() => {}) // then the card just has no holo
   return {

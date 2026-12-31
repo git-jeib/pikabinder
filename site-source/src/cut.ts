@@ -6,6 +6,14 @@ import { useEffect, useState } from 'react'
 export const round = new Map<string, string>()
 const made = new Map<string, string>(), busy = new Map<string, Promise<string>>()
 
+// the browser can get stuck on its own saved copy of a picture and then shows nothing for a long time. After 3 seconds it's asked again with another link
+const load = (u: string) => new Promise<HTMLImageElement>((done, fail) => {
+  let left = 2
+  const ask = (link: string) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.onload = () => done(i); i.onerror = () => { if (!--left) fail() }; i.src = link }
+  ask(u)
+  setTimeout(() => ask(u.replace('#', '?again#')), 3000)
+})
+
 export const cut = (u: string) => {
   const m = u.match(/#cut=(\d+),(\d+),(\d+),(\d+),(\d+)$/)
   if (!m) return Promise.resolve(u)
@@ -13,8 +21,7 @@ export const cut = (u: string) => {
     const [l, t, r, b, corner] = m.slice(1).map(Number)
     let out = u // no luck: then with its border
     try {
-      const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.src = u
-      await i.decode()
+      const i = await load(u)
       const c = document.createElement('canvas'), g = c.getContext('2d')!
       c.width = i.naturalWidth - l - r; c.height = i.naturalHeight - t - b
       g.beginPath(); g.roundRect(0, 0, c.width, c.height, corner); g.clip()

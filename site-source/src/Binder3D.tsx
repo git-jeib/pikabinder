@@ -188,7 +188,7 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     const none = () => new THREE.BufferGeometry()
     const lid = add(none(), yellow, 0, 0, -COVER / 2, wing), base = add(none(), yellow, 0, 0, -COVER / 2)
     // electricity while it opens; its light also falls on the cover
-    const flash = new THREE.PointLight('#8fc4ff', 0, 0, 0)
+    const flash = new THREE.PointLight('#ffd873', 0, 0, 0)
     flash.position.set(200, 0, 160)
     body.add(flash)
     if (gl && !matchMedia('(prefers-reduced-motion:reduce)').matches) try { electric = energy(sky, camera, body, lid, base, p => { if (flash.intensity !== p * 5) { flash.intensity = p * 5; wake() } }) } catch { /* no second 3D layer: it just opens without electricity */ }
@@ -207,6 +207,8 @@ export function Binder3D({ cols, scale, shut, zipped, cover, cue, onUnzip, width
     body.add(shell)
     const sides = [0, 1].map(() => add(none(), fabric, 0, 0, 0, shell)), tape = add(none(), cloth, 0, 0, 0, shell)
     // the inside of the spine is fabric too, with a low piece of wall at both ends
+    // the side of the spine is only yellow on the outside: while the cover folds over u look at its inside
+    ;(side as THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>).material = [fabric, yellow, yellow, yellow, cloth, yellow]
     const inner = add(new THREE.PlaneGeometry(SPINE * 2 + 4, 1), fabric, 0, 0, 0.6)
     const ends = [1, -1].map(() => add(new THREE.BoxGeometry(SPINE * 2 + 2, 5, 12), cloth, 0, 0, 6))
     let row: Teeth | null = null, track: THREE.Path | null = null

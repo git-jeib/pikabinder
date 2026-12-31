@@ -1,21 +1,23 @@
-import { CODE, version } from './codes'
+import { CODE, real, version } from './codes'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DropdownMenu as Menu } from 'radix-ui'
-import { Check, ChevronDown, Copy, Globe, Search, Zap } from 'lucide-react'
+import { ChevronDown, CircleDashed, Copy, Search, Zap } from 'lucide-react'
 import { Space } from './Space'
 import { searcher, isOther } from './search'
 import { eraIn, eraOf } from './era'
+import { nickOf } from './nick'
 import cardBack from './back.jpg'
 import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, FOLD_MS, unzipMs } from './Binder3D'
 import { Cover } from './Cover'
-import { Finder } from './Finder'
+import { Finder, CONDS, PLAIN, SORTS, WORN, type Sort, type View } from './Finder'
+import { choice, MOVES, Panel, SHORT } from './Drill'
 import { BigCard } from './BigCard'
 import { Controls, KEY } from './Controls'
 import { Pokeball } from './Pokeball'
 import { Title } from './Title'
 import { sparks } from './sparks'
-import { cost, masked, useSaved, invited, type Saved } from './saved'
+import { cost, masked, useSaved, invited, GRADES, type Grade, type Item, type Saved } from './saved'
 import { Connect } from './Connect'
 import { cut, useCut } from './cut'
 import { useMarket } from './market'
@@ -40,7 +42,7 @@ const withSaved = (saved: Map<string, Saved>) => saved.size ? CARDS.map((c, i) =
   return made.get(key)!
 }) : CARDS
 // what the search looks through
-const matcherOf = (cards: Card[]) => searcher(cards, c => [c.n, c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.f, c.e && '1st edition', c.q && 'unlimited', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing', { Vintage: 'vintage era', 'Mid era': 'mid era mid-era', Modern: 'modern era', none: '' }[eraOf(c) ?? 'none']].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
+const matcherOf = (cards: Card[]) => searcher(cards, c => [c.n, nickOf(c), c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.i?.join(' '), c.f, c.e && '1st edition', c.q && 'unlimited', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing', { Vintage: 'vintage era', 'Mid era': 'mid era mid-era', Modern: 'modern era', none: '' }[eraOf(c) ?? 'none']].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
 
 // a flat pointing hand for the tips, the gaps between the fingers are cut out
 const Hand = () => (
@@ -59,13 +61,14 @@ const VIEWS = [
   { id: 'all', label: 'All Pikas', icon: Pika, set: 'Binder' },
   { id: 'dupes', label: 'Dupes', icon: Copy, set: 'Dupes' },
   { id: 'other', label: 'Non-TCG', icon: Zap, set: 'Miscellaneous' },
-]
+] as const
+// the search has them too, and the ones I still need
+const SEARCHED: View[] = [...VIEWS.slice(0, 2), { id: 'missing', label: 'Missing', icon: CircleDashed }, ...VIEWS.slice(2)]
 
-// short tips in the style of the logo: crooked, pink to purple, with a white and a dark edge and electric zigzags
+// short tips: white with a dark edge
 const Say = ({ children }: { children: string }) => (
   <b className="say" data-text={children}>
     <i>{children}</i>
-    {[0, 1].map(k => <svg key={k} viewBox="0 0 34 14" fill="none" stroke="#19c8f5" strokeWidth="3.4" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d="M2 11 9 4l4 6 7-7 4 6 8-6" /></svg>)}
   </b>
 )
 
@@ -73,12 +76,6 @@ const Say = ({ children }: { children: string }) => (
 const TIP = 'pika-pages-tip'
 const knows = () => { try { return !!localStorage.getItem(TIP) } catch { return false } }
 const remember = () => { try { localStorage.setItem(TIP, '1') } catch { /* not allowed here: the tip just shows again */ } }
-
-// slides open from the height of the rows that were there before
-const unfold = (el: HTMLElement | null) => {
-  if (!el || matchMedia('(prefers-reduced-motion:reduce)').matches) return
-  el.animate([{ height: `${el.dataset.from}px`, overflow: 'hidden', opacity: 0.2 }, { height: `${el.offsetHeight}px`, overflow: 'hidden', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.3,0,.1,1)' })
-}
 
 // per = pockets on a page: 9 in the 3D binder, 4 on phones
 function toPages(cards: Card[], per: number) {
@@ -162,9 +159,20 @@ export default function App() {
   // the search and the graph take the place of the binder, one at a time
   const [finding, setFinding] = useState(false), aside = graph || finding, leave = useCallback(() => { setGraph(false); setFinding(false) }, [])
   const total = useMemo(() => market.sum(CARDS.flatMap((_, i) => cards[i].h || cards[i].p ? [IDS[i]] : []), saved), [market, cards, saved])
+  // the copies of a card, one Near Mint when nothing is chosen
+  const nth = useMemo(() => new Map(cards.map((c, i) => [c, i])), [cards])
+  const copiesOf = (c: Card, i: number): Item[] => { const items = c.h || c.p ? saved.get(IDS[i])?.items : null; return items?.length ? items : [['NM', null]] }
+  const inState = (c: Card, g: Grade) => !!(c.h || c.p) && copiesOf(c, nth.get(c)!).some(i => i[0] === g)
+  // by price or by how much it went up, cards without one at the end
+  const byPrice = (list: Card[], sort: Sort) => {
+    if (sort === PLAIN) return list
+    const worth = new Map(list.map(c => { const i = nth.get(c)!; return [c, sort === 'Performers' ? market.moved(IDS[i]) : market.value(IDS[i], copiesOf(c, i), saved.get(IDS[i])?.currency)] })), way = sort === 'Lowest price' ? 1 : -1
+    return list.sort((a, b) => { const x = worth.get(a) ?? null, y = worth.get(b) ?? null; return x === null || y === null ? +(x === null) - +(y === null) : (x - y) * way })
+  }
   const matcher = useMemo(() => { let m: ReturnType<typeof matcherOf> | undefined; return (q: string) => (m ??= matcherOf(cards))(q) }, [cards])
   const [view, setView] = useState('caught')
   const [lang, setLang] = useState('All')
+  const [grade, setGrade] = useState<Grade | typeof WORN>(WORN), [order, setOrder] = useState<Sort>(PLAIN), priced = market.ready && !hidden, sort = priced ? order : PLAIN
   const [at, setAt] = useState(0)
   const [turn, setTurn] = useState<{ from: number; d: number } | null>(null)
   const [shut, setShut] = useState(true) // the binder is closed, also when the site opens
@@ -199,10 +207,10 @@ export default function App() {
   // one page at a time: 2x2 on phones, 3x3 on everything else. touch: phones and upright tablets, u swipe there
   const touch = wide < 700 || (wide < 1024 && tall > wide), cols = wide < 700 ? 2 : 3, per = cols * cols
   const pages = useMemo(() => {
-    const from = (b: string) => cards.filter(c => c.b === b && (lang === 'All' || c.l === lang))
+    const from = (b: string) => cards.filter(c => c.b === b && (lang === 'All' || c.l === lang) && (grade === WORN || inState(c, grade)))
     // the binder cards, then the non-TCG ones at the end: those are not on the list of the game, but they count
-    return toPages(main ? [...from('Binder').filter(c => !caught || c.h || c.p), ...from('Miscellaneous').filter(c => !caught || c.h)] : from(set), per)
-  }, [cards, set, main, lang, caught, per])
+    return toPages(byPrice(main ? [...from('Binder').filter(c => !caught || c.h || c.p), ...from('Miscellaneous').filter(c => !caught || c.h)] : from(set), sort), per)
+  }, [cards, set, main, lang, caught, per, grade, sort, sort === PLAIN ? null : market, sort === PLAIN && grade === WORN ? null : saved]) // eslint-disable-line react-hooks/exhaustive-deps
   const totals = useMemo(() => cards.filter(c => (c.b === 'Binder' || c.b === 'Miscellaneous') && (lang === 'All' || c.l === lang)), [cards, lang])
   const have = totals.filter(c => c.h || c.p).length // p: caught in another language
 
@@ -244,8 +252,7 @@ export default function App() {
     setTurn(matchMedia('(prefers-reduced-motion:reduce)').matches ? null : { from: i, d })
   }, [i, two, canNext, canPrev, shut, folded, aside, tip])
   const [filter, setFilter] = useState(false) // the menu is open
-  const [more, setMore] = useState(false) // the menu also shows the less common languages
-  const openSearch = useCallback(() => { setGraph(false); setFinding(o => !o) }, []), openFilter = useCallback(() => { setMore(false); setFilter(true) }, [])
+  const openSearch = useCallback(() => { setGraph(false); setFinding(o => !o) }, []), openFilter = useCallback(() => setFilter(true), [])
   // the card that's taken out of the binder, and its pocket
   const [out, setOut] = useState<{ i: number; from: HTMLElement } | null>(null)
   const take = (el: HTMLElement) => { setOut({ i: +el.dataset.card!, from: el }) }
@@ -262,7 +269,7 @@ export default function App() {
         if (out) return // first put the card back
         if (!e.shiftKey) { setFilter(false); setGraph(false); return setFinding(true) }
         if (shut || folded) return // the menu is only there when the binder is open
-        setFinding(false); setMore(false)
+        setFinding(false)
         return setFilter(o => !o)
       }
       if ((e.target as HTMLElement).closest('[role=menu],[role=dialog],input')) return
@@ -363,39 +370,40 @@ export default function App() {
   const from = turn ? turn.from : i, low = Math.min(i, from), high = Math.max(i, from)
   const done = low ? Math.min(1, i / flips) : -1 // -1: no page lies on the left yet, also while the first one is still turning
   const which = lang === 'All' ? '' : lang + ' '
-  const none = useMemo(() => (
+  const none = useMemo(() => grade !== WORN ? (
+    <div className="empty">
+      <img src={sticker} alt="" draggable={false} />
+      <b>Nothing here!</b>
+      <p>U have no {which}cards in this condition.</p>
+      <button onClick={() => { pick(() => setGrade(WORN)) }}>Show all</button>
+    </div>
+  ) : (
     <div className="empty">
       <img src={sticker} alt="" draggable={false} />
       <b>{main ? 'So empty in here!' : view === 'dupes' ? 'No doubles!' : 'Nothing here!'}</b>
       <p>{main ? `No ${which}cards caught yet, but ${totals.length} ${totals.length === 1 ? 'is' : 'are'} still out there.` : view === 'dupes' ? `U have no ${which}dupes, so nothing to trade yet.` : `U have no ${which}non-TCG cards.`}</p>
       {main && <button onClick={() => { pick(() => setView('all')) }}>Go hunting</button>}
     </div>
-  ), [main, view, which, totals.length])
+  ), [main, view, which, totals.length, grade])
 
   // one button for everything u can choose: which cards, and which language
   const chosen = VIEWS.find(v => v.id === view)!
-  const size = view === 'caught' ? `${have} / ${totals.length}` : view === 'all' ? totals.length : cards.filter(c => c.b === set && (lang === 'All' || c.l === lang)).length
-  const language = (l: string) => <Menu.RadioItem key={l} value={l} className="item">{l === 'All' ? <span className="every"><Globe />All languages</span> : l}<Menu.ItemIndicator><Check /></Menu.ItemIndicator></Menu.RadioItem>
+  const size = grade !== WORN ? pages.reduce((n, p) => n + p.filter(Boolean).length, 0) : view === 'caught' ? `${have} / ${totals.length}` : view === 'all' ? totals.length : cards.filter(c => c.b === set && (lang === 'All' || c.l === lang)).length
   const menu = (
-    <Menu.Root open={filter} onOpenChange={o => { setFilter(o); if (o) setMore(false) }}>
+    <Menu.Root open={filter} onOpenChange={setFilter}>
       <Menu.Trigger className="chip" aria-label={`${chosen.label}, choose cards and language`}>
         {/* phones: the icon instead of the word */}
         {phone && <chosen.icon />}
         {(!phone || CODE[lang]) && <span>{[!phone && chosen.label.replace(' Pikas', ''), CODE[lang]].filter(Boolean).join(' ')}</span>}<span className="num">{size}</span><ChevronDown />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content className="menu" side={phone ? 'top' : 'bottom'} align="start" sideOffset={6} collisionPadding={12}>
-          <Menu.RadioGroup value={view} onValueChange={v => pick(() => setView(v))}>
-            {VIEWS.map(({ id, label, icon: Icon }) => <Menu.RadioItem key={id} value={id} className="item"><Icon />{label}</Menu.RadioItem>)}
-          </Menu.RadioGroup>
-          <Menu.Separator className="line" />
-          <Menu.RadioGroup value={lang} onValueChange={v => pick(() => setLang(v))} className="langs">
-            {language('All')}
-            {Object.keys(CODE).slice(0, 2).map(language)}
-            {/* the chosen language stays in view, also when it's one of the others */}
-            {!more && Object.keys(CODE).indexOf(lang) > 1 && language(lang)}
-            {more ? <div ref={unfold} data-from={Object.keys(CODE).indexOf(lang) > 1 ? 60 : 30}><Menu.Label className="sub">Language exclusives</Menu.Label>{Object.keys(CODE).slice(2).map(language)}</div> : <Menu.Item className="item more" onSelect={e => { e.preventDefault(); setMore(true) }}>More<ChevronDown /></Menu.Item>}
-          </Menu.RadioGroup>
+        <Menu.Content className="menu panel" side={phone ? 'top' : 'bottom'} align="start" sideOffset={6} collisionPadding={12}>
+          <Panel list={[
+            choice({ label: 'Show', value: view, plain: 'caught', all: VIEWS.map(v => v.id), names: Object.fromEntries(VIEWS.map(v => [v.id, v.label])), icons: Object.fromEntries(VIEWS.map(v => [v.id, v.icon])), look: 'listed', onPick: v => pick(() => { setView(v); if (v === 'all') { setLang('All'); setGrade(WORN); setOrder(PLAIN) } }) }),
+            choice({ label: 'Language', value: lang, plain: 'All', all: ['All', ...Object.keys(CODE)], names: CODE, main: ['All', 'English', 'Japanese'], tips: Object.fromEntries(Object.keys(CODE).map(l => [l, l])), onPick: v => pick(() => setLang(v)) }),
+            choice<Grade | typeof WORN>({ label: 'Condition', value: grade, plain: WORN, all: [WORN, ...CONDS], names: SHORT, main: [WORN, 'NM', 'LP'], tips: GRADES, onPick: v => pick(() => setGrade(v)) }),
+            ...priced ? [choice({ label: 'Sort', value: sort, plain: PLAIN, all: SORTS, tips: MOVES, look: 'long', onPick: v => pick(() => setOrder(v)) })] : [],
+          ]} />
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
@@ -485,10 +493,10 @@ export default function App() {
               />
           </div>
         </div>
-        <Finder touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || c.l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => c.s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} find={(q, own, lang, set) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => c.b !== 'Dupes' && (own === 'All' || (own === 'Caught') === !!(c.h || c.p)) && (!lang || c.l === lang) && (!set || c.s === set) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return hits.sort((a, b) => same(b) - same(a)) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
+        <Finder views={SEARCHED} touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || real(c).l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => real(c).s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} priced={priced} find={(q, own, lang, set, grade, sort) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => (own === 'dupes' ? c.b === 'Dupes' : own === 'other' ? c.b === 'Miscellaneous' : c.b !== 'Dupes' && (own === 'all' || (own === 'caught') === !!(c.h || c.p))) && (!lang || real(c).l === lang) && (!set || real(c).s === set) && (!grade || inState(c, grade)) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return sort === PLAIN ? hits.sort((a, b) => same(b) - same(a)) : byPrice(hits, sort) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
         {invited && <Connect onDone={check} />}
         {(graph || ghost) && points.length > 0 && <Worth veiled={hidden} onVeil={mine ? () => hide(!hidden) : undefined} out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
-        {out && <BigCard hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
+        {out && <BigCard rise={market.rise(IDS[out.i])} hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
         <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }}>
           {/* phones: the menu and the search below the binder, close to the thumb */}
           {phone && <div className={`tray ${folded ? '' : 'on'}`} style={{ top: -over, height: FOOT }} inert={folded}>{worth}{menu}{search}</div>}

@@ -1,10 +1,12 @@
 import { CODE, version } from './codes'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
-import { Ellipsis, Plus, X } from 'lucide-react'
+import { Ellipsis, Plus } from 'lucide-react'
 import { Edit, type At } from './Edit'
 import { Solid } from './Solid'
-import { cut, GRADES, type Grade, type Item, type Money, type Saved } from './saved'
+import { cut, full, GRADES, type Grade, type Item, type Money, type Saved } from './saved'
+import { Change, Way } from './Rise'
+import type { Rise } from './market'
 import { Pokeball } from './Pokeball'
 
 // r release date, a artist, f holo type; the other letters are explained in App.tsx
@@ -86,7 +88,7 @@ function Flight({ card, id, grade, from, back, onZoom, onGone }: { onZoom: (z: b
 
 // one card taken out of the binder: big, with its details. A click on it turns it over, a click next to it puts it back (id: its name, only for cards with a Pokémon back)
 // on my own devices it can be added or changed here (onSave)
-export function BigCard({ card, id, from, now, show, market, onSave, onGone, hidden }: { hidden?: boolean; show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
+export function BigCard({ card, id, from, now, show, market, rise, onSave, onGone, hidden }: { hidden?: boolean; rise?: Rise | null; show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
   const [back, setBack] = useState(false), [edit, setEdit] = useState(false), [zoomed, setZoomed] = useState(false)
   const leave = useCallback(() => setBack(true), []), away = () => edit ? shut() : leave() // first only the form closes
   // the form needs room: the card and its details glide to their new place and size
@@ -116,7 +118,7 @@ export function BigCard({ card, id, from, now, show, market, onSave, onGone, hid
   // the tap that closes a menu does only that: it doesn't also close the form or turn the card
   const closing = useRef(false)
   useEffect(() => {
-    const down = () => { closing.current = !!document.querySelector('.menu') }
+    const down = () => { closing.current = !!document.querySelector('.menu[data-state=open]') }
     addEventListener('pointerdown', down, true)
     return () => removeEventListener('pointerdown', down, true)
   }, [])
@@ -126,21 +128,24 @@ export function BigCard({ card, id, from, now, show, market, onSave, onGone, hid
         <Dialog.Overlay className={`dark ${back ? 'gone' : ''}`} />
         <Dialog.Content ref={box} className={`taken ${edit ? 'edits ' : ''}${back ? 'gone' : zoomed ? 'zoomed' : ''}`} aria-describedby={undefined} onClick={away} onClickCapture={e => { if (closing.current && e.detail && e.currentTarget.contains(e.target as Node)) e.stopPropagation() }} onInteractOutside={e => e.preventDefault() /* it fills the screen: only a tap that closes a menu lands outside */} onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }) }}>
           <Flight card={card} id={id} grade={copies[0]?.[0]} from={from} back={back} onZoom={setZoomed} onGone={onGone} />
-          <div className={`facts ${edit ? 'editing' : ''}`}>
-            <div className="name"><Dialog.Title className={onSave && own && !edit ? 'can' : undefined} onClick={onSave && own && !edit ? open : undefined}>{card.n}</Dialog.Title>{'\u2002'}<span className="set">{[(card.i?.[0] ?? card.s).replace(/Promos/, 'Promo'), card.i ? card.p!.split(' ').pop() : card.c].filter(Boolean).join(', ')}</span>{onSave && own && <button className="change" style={edit ? { visibility: 'hidden' } : undefined} aria-label={hidden ? 'Edit condition' : 'Edit condition and price'} title="Edit" onClick={open}><Ellipsis /></button>}</div>
+          {/* on my own devices a click on any of the text opens the form */}
+          <div className={`facts ${edit ? 'editing' : ''} ${can && !edit ? 'opens' : ''}`} onClick={can && !edit ? e => { if ((e.target as HTMLElement).closest('.name, .kind, .worth')) open(e) } : undefined}>
+            <div className="name"><Dialog.Title>{card.n}</Dialog.Title>{'\u2002'}<span className="set">{[(card.i?.[0] ?? card.s).replace(/Promos/, 'Promo'), card.i ? card.p!.split(' ').pop() : card.c].filter(Boolean).join(', ')}</span>{onSave && own && <button className="change" style={edit ? { visibility: 'hidden' } : undefined} aria-label={hidden ? 'Edit condition' : 'Edit condition and price'} title="Edit" onClick={open}><Ellipsis /></button>}</div>
             <p className="kind"><span className={own ? 'ball' : 'ball not'} role="img" aria-label={own ? 'Caught' : 'Not caught yet'} title={own ? 'Caught' : 'Not caught yet'}><Pokeball /></span>{[CODE[card.i ? card.p!.split(' ')[0] : card.l], card.i?.[2] ?? version(card), card.i ? card.i[1] : card.r?.slice(0, 4)].filter(Boolean).map(t => <span key={t as string}>{t} </span>)}</p>
             {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit hidden={hidden} market={market} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
               {/* every condition I have, with what it's worth */}
               {(copies.length > 0 || price || (onSave && !own)) && (
                 <div className={`worth ${copies.length > 1 ? 'priced' : ''}`}>
-                  {price && <div><b className="cost">{price}</b></div>}
-                  {copies.map((c, i) => { const [g, typed] = c, worth = show(c, mark?.currency), less = !hidden && worth && (typed == null || !mark?.currency) ? cut(g) : 0, price = less ? show(['NM', null]) : worth; return ( // a worn card at the market price: the full price and what its condition takes off
+                  {price && <div>{rise && <Way rise={rise} />}<b className="cost">{price}</b>{rise && <Change rise={rise} />}</div>}
+                  {copies.map((c, i) => { const [g, typed] = c, worth = show(c, mark?.currency), less = !hidden && worth ? cut(g) : 0, price = less ? show(['NM', full(c)], mark?.currency) : worth, moved = price && (typed == null || !mark?.currency) ? rise : null; return ( // a worn card: the full price and what its condition takes off
                     <div key={i}>
                       {copies.length > 1 && <span>#{i + 1}</span>}
+                      {moved && <Way rise={moved} />}
                       {price && (can ? <button className="cost" title="Edit price" onClick={openAt({ row: i, price: true })}>{price}</button> : <b className="cost">{price}</b>)}
                       {less > 0 && <em>−{less}%</em>}
                       {!price && can && <button className="noprice" onClick={openAt({ row: i, price: true })}>Add price</button>}
                       {can ? <button title={`${GRADES[g]}, edit`} onClick={openAt({ row: i })}>{g}</button> : <i title={GRADES[g]}>{g}</i>}
+                      {moved && <Change rise={moved} short={copies.length > 1} />}
                     </div>
                   ) })}
                   {onSave && !own && <button className="plusone" onClick={open}><Plus />Add card</button>}
@@ -148,7 +153,6 @@ export function BigCard({ card, id, from, now, show, market, onSave, onGone, hid
               )}
             </>}
           </div>
-          <button className="close" aria-label="Put the card back" onClick={e => { e.stopPropagation(); leave() }}><X /></button>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
