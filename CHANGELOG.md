@@ -85,4 +85,6 @@
 - The glow that showed where a searched card is in the binder.
 
 ### Security
+- Likes are harder to fake: only real cards can be liked, and there is a limit for each place they come from.
+- There is a limit on how many small pictures one visitor can load every 10 minutes.
 - The page only runs its own code and only talks to its own database.
