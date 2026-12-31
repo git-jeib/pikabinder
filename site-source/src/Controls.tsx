@@ -9,14 +9,13 @@ export const Controls = memo(function Controls({ onSearch, onFilter }: { onSearc
     <div className="controls">
       <div className="patch">
         <dl>
-          <dt>Take out a card</dt><dd>Click it</dd>
-          <dt>Flip the card</dt><dd>Click it again</dd>
-          <dt>Zoom the card</dt><dd>Scroll</dd>
-          <dt>Next page</dt><dd>Click the right side or scroll down</dd>
-          <dt>Go back</dt><dd>Click the left side or scroll up</dd>
+          <dt>Open card</dt><dd>Click</dd>
+          <dt>Flip</dt><dd>Click again</dd>
+          <dt>Zoom</dt><dd>Scroll</dd>
+          <dt>Turn page</dt><dd>Click a side or scroll</dd>
           <dt>Search</dt><dd><Keys keys={[KEY, 'F']} onClick={onSearch} /></dd>
           <dt>Filter</dt><dd><Keys keys={[KEY, 'Shift', 'F']} onClick={onFilter} /></dd>
-          <dt>Close</dt><dd>Click the logo</dd>
+          <dt>Close</dt><dd>Click logo</dd>
         </dl>
       </div>
     </div>
