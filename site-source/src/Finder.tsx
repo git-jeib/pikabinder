@@ -4,15 +4,22 @@ import { Dialog } from 'radix-ui'
 import { Search, X } from 'lucide-react'
 import { Pick } from './Edit'
 import { Pokeball } from './Pokeball'
+import { eraIn, ERAS } from './era'
+import { symbolOf } from './symbols'
 import shocked from './shocked.png'
 import sticker from './sticker.png'
 
 export type Found = { b: string; l: string; n: string; s: string; c: string; v: string; u?: string; h?: number; p?: string }
-const MOST = 60 // more rows than this don't help anybody, a longer search does
+const MOST = 60 // so many rows at first, and again so many near the end of the list
 
 function Thumb({ u }: { u?: string }) {
   const [broken, setBroken] = useState(false)
   return <span className="thumb">{u && !broken && <img src={u} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(true)} />}</span>
+}
+
+function Stamp({ set, lang }: { set: string; lang?: string }) {
+  const s = symbolOf(set, lang), [broken, setBroken] = useState(false)
+  return s && !broken ? <img className={`stamp ${s.dark ? 'flip' : ''} ${s.code ? 'code' : ''} ${s.big ? 'big' : ''}`} src={s.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(true)} /> : null
 }
 
 const OWN = ['All', 'Caught', 'Missing'] as const, ANY = 'All languages', EACH = 'All sets'
@@ -32,11 +39,12 @@ function Owned({ own, onOwn }: { own: Own; onOwn: (o: Own) => void }) {
 }
 
 // the search takes the place of the binder. Choosing a card takes it out, big
-export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, setsOf, find, isOther, onPick }: { open: boolean; touch: boolean; sets: string[]; onOpen: (o: boolean) => void; langs: string[]; setsOf: (lang: string) => string[]; find: (q: string, own: Own, lang: string, set: string) => T[]; isOther: (q: string) => boolean; onPick: (c: T, row: HTMLElement) => void }) {
+export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, setsOf, find, isOther, onPick }: { open: boolean; touch: boolean; sets: string[]; onOpen: (o: boolean) => void; langs: string[]; setsOf: (lang: string, q: string) => string[]; find: (q: string, own: Own, lang: string, set: string) => T[]; isOther: (q: string) => boolean; onPick: (c: T, row: HTMLElement) => void }) {
   const [q, setQ] = useState(''), [on, setOn] = useState(0), list = useRef<HTMLDivElement>(null)
-  const asked = q.trim(), [own, setOwn] = useState<Own>('All'), [lang, setLang] = useState(ANY), [set, setSet] = useState(EACH), some = !!asked || own !== 'All' || lang !== ANY || set !== EACH
-  const all = some && open ? find(asked, own, lang === ANY ? '' : lang, set === EACH ? '' : set) : [], rows = all.slice(0, MOST)
-  const names = useMemo(() => open ? setsOf(lang === ANY ? '' : lang) : [], [open, lang]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [most, setMost] = useState(MOST), asked = q.trim(), [own, setOwn] = useState<Own>('All'), [lang, setLang] = useState(ANY), [set, setSet] = useState(EACH), some = !!asked || own !== 'All' || lang !== ANY || set !== EACH
+  const all = some && open ? find(asked, own, lang === ANY ? '' : lang, set === EACH ? '' : set) : [], rows = all.slice(0, most)
+  const era = eraIn(asked), which = /^eras?$/i.test(asked) && own === 'All' && lang === ANY && set === EACH
+  const names = useMemo(() => open ? setsOf(lang === ANY ? '' : lang, asked) : [], [open, lang, era]) // eslint-disable-line react-hooks/exhaustive-deps
   const sift = () => { setOn(0); list.current?.scrollTo(0, 0) }
   // the cards ease in with every other filter
   useEffect(() => { if (!calm()) list.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-in' }) }, [own, lang, set])
@@ -53,6 +61,7 @@ export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, sets
     return () => { v.removeEventListener('resize', see); v.removeEventListener('scroll', see) }
   }, [open, touch])
   const other = !!asked && !all.length && isOther(asked)
+  useEffect(() => setMost(MOST), [asked, own, lang, set, open])
   // on a phone the keyboard goes away first, so it isn't back when the card is
   const take = (c: T, row: HTMLElement) => { if (touch) (document.activeElement as HTMLElement | null)?.blur(); onPick(c, row) }
   const key = (e: React.KeyboardEvent) => {
@@ -67,37 +76,35 @@ export function Finder<T extends Found>({ open, touch, sets, onOpen, langs, sets
           <Dialog.Title className="sr-only">Search cards</Dialog.Title>
           <label className="ask">
             <Search />
-            <input autoFocus type="text" inputMode="search" enterKeyHint="search" placeholder="Search set, number, language" aria-label="Search cards by name, set, number or language" autoComplete="off" spellCheck={false}
+            <input autoFocus type="text" inputMode="search" enterKeyHint="search" placeholder="Search set, era, number" aria-label="Search cards by name, set, era, number or language" autoComplete="off" spellCheck={false}
               role="combobox" aria-expanded={rows.length > 0} aria-controls="found" aria-activedescendant={rows.length ? `found-${on}` : undefined}
               value={q} onChange={e => { setQ(e.target.value); setOn(0); list.current?.scrollTo(0, 0) }} onKeyDown={key} />
-            {some && <span aria-live="polite">{all.length}</span>}
+            {some && !which && <span aria-live="polite">{all.length}</span>}
             <button type="button" title="Back to the binder" aria-label="Close search" onClick={e => { e.preventDefault(); onOpen(false) }}><X /></button>
           </label>
           <div className="sift">
             <Owned own={own} onOwn={o => { setOwn(o); sift() }} />
-            <Pick label="Language" show={lang === ANY ? 'Language' : undefined} value={lang} all={[ANY, ...langs]} onPick={l => { setLang(l); if (l !== ANY && !setsOf(l).includes(set)) setSet(EACH); sift() }} />
+            <Pick label="Language" show={lang === ANY ? 'Language' : undefined} value={lang} all={[ANY, ...langs]} onPick={l => { setLang(l); if (l !== ANY && !setsOf(l, asked).includes(set)) setSet(EACH); sift() }} />
             <Pick label="Set" show={set === EACH ? 'Set' : undefined} value={set} all={[EACH, ...names]} onPick={v => { setSet(v); sift() }} />
           </div>
-          {!some && (
-            <div className="sets" role="group" aria-label="Sets">
-              <p>Try a set</p>
+          {(!some || which) && (
+            <div className="sets" role="group" aria-label={which ? 'Eras' : 'Sets'}>
               {/* on a PC the cursor stays in the search; on a phone the keyboard goes away, so u see the results */}
-              {sets.map(s => <button key={s} type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(s); setOn(0); if (touch) (document.activeElement as HTMLElement | null)?.blur() }}>{s}</button>)}
+              {(which ? ERAS : sets).map(s => <button key={s} type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(s); setOn(0); if (touch) (document.activeElement as HTMLElement | null)?.blur() }}>{!which && <span className="slot"><Stamp set={s} /></span>}{s}</button>)}
             </div>
           )}
-          {rows.length > 0 && (
-            <div className="found" id="found" role="listbox" aria-label="Cards" ref={list} onTouchMove={() => (document.activeElement as HTMLElement | null)?.blur()}>
+          {!which && rows.length > 0 && (
+            <div className="found" id="found" role="listbox" aria-label="Cards" ref={list} onScroll={e => { const l = e.currentTarget; if (all.length > most && l.scrollHeight - l.scrollTop - l.clientHeight < 600) setMost(most + MOST) }} onTouchMove={() => (document.activeElement as HTMLElement | null)?.blur()}>
               {rows.map((c, i) => (
                 <div key={`${c.b}${c.l}${c.s}${c.c}${c.v}${c.n}`} id={`found-${i}`} role="option" aria-selected={i === on} className={c.h || c.p ? 'row' : 'row missing'} onPointerMove={e => { if (e.pointerType === 'mouse') setOn(i) }} onClick={e => take(c, e.currentTarget)}>
                   <Thumb u={c.u} />
                   <div>
                     <b>{c.n}{(c.h || c.p) && <i role="img" aria-label="Caught" title="Caught"><Pokeball /></i>}</b>
-                    <p>{[c.s, c.c].filter(Boolean).join(', ')}</p>
+                    <p className="of"><Stamp set={c.s} lang={c.l} /><span>{[c.s, c.c].filter(Boolean).join(', ')}</span></p>
                     <p>{[CODE[c.l], version(c)].filter(Boolean).join('\u2002')}</p>
                   </div>
                 </div>
               ))}
-              {all.length > MOST && <p className="rest">{all.length - MOST} more. Type a bit more to find them.</p>}
             </div>
           )}
           {some && !rows.length && (

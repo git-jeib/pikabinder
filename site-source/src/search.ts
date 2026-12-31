@@ -7,7 +7,7 @@ const zeros = (s: string) => s.replace(/(^|[^0-9])0+(?=\d)/g, '$1')
 const split = (s: string) => clean(s).split(/[^\p{L}\p{N}/&-]+/u).map(zeros).filter(w => /[\p{L}\p{N}]/u.test(w))
 // "sv2a" and "240/s-p" can be found by their parts too
 const words = (s: string) => split(s).flatMap(w => [w, w.replace(/-/g, ''), ...w.split(/[/&-]/), ...(w.match(/^([a-z]+)0*(\d+)$/)?.slice(1) ?? [])]).filter(Boolean)
-const SAME: Record<string, string> = { first: '1st', ed: 'edition', holographic: 'holo', promos: 'promo', owned: 'caught', have: 'caught' }
+const SAME: Record<string, string> = { first: '1st', ed: 'edition', holographic: 'holo', promos: 'promo', owned: 'caught', have: 'caught', wotc: 'vintage', middle: 'mid' }
 
 // how many letters are wrong, missing, extra or swapped; also fine if only the start of the word was typed
 function typos(a: string, b: string, max: number) {

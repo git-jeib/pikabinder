@@ -252,9 +252,8 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .sum .pick,.finder .pick{font-size:13px}.sum .pick{display:flex;align-items:center;gap:4px;height:36px;padding:0 8px;border-radius:10px;color:#a9afc8;font-size:13px;cursor:pointer}.sum .pick:hover,.sum .pick[data-state=open]{background:#ffffff14}
 .change-by{min-height:20px;margin-top:2px;line-height:20px;color:#a9afc8}.change-by b{font-weight:500;color:#4ade80}.change-by .down{color:#ff8f8f}
 .plot{margin-top:14px;cursor:crosshair;border-radius:8px}.plot svg{display:block}.plot[tabindex="-1"]{cursor:default}
-.grid-line{stroke:#ffffff1c;fill:none}.hair{stroke:#ffffff59;fill:none}.wave{fill:none;stroke:#19c8f5;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.grid-line{stroke:#19c8f51f;fill:none}.hair{stroke:#19c8f58c;fill:none}.wave{fill:none;stroke:#19c8f5;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .plot circle{fill:#19c8f5;stroke:#070a1c;stroke-width:2}.plot text{fill:#a9afc8;font-size:11.5px;font-variant-numeric:tabular-nums}
-.days{margin-top:4px;font-size:12px;color:#a9afc8}
 .ranges{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:14px}.ranges button{height:40px;border-radius:10px;color:#a9afc8;cursor:pointer;transition:background .15s}.ranges button:hover{color:#fff}.ranges button[aria-pressed=true]{background:#ffffff1f;color:#fff}
 /* the search pop up */
 .finder{position:fixed;z-index:3;left:0;right:0;top:92px;margin-inline:auto;display:flex;flex-direction:column;width:min(720px,100vw - 40px);max-height:calc(100dvh - 112px);color:#fff;font-size:14px;outline:0;animation:appear .15s ease-in}
@@ -278,9 +277,7 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .row b i{display:inline-block;margin-left:6px;vertical-align:-1.5px;color:#a9afc8}.row b i svg{width:13px;height:13px;stroke-width:1.6}
 .thumb{flex:none;width:46px;aspect-ratio:63/88;overflow:hidden;border-radius:3px;background:#ffffff14}
 .thumb img{width:100%;height:100%;object-fit:cover}.row.missing .thumb img{opacity:.55}
-.rest{padding:10px;text-align:center;font-size:12.5px;color:#a9afc8}
 .sets{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000}
-.sets p{padding:8px 10px 6px;font-size:12.5px;color:#a9afc8}
 .sets button{display:block;width:100%;padding:8px 10px;border-radius:10px;color:#dfe3f2;text-align:left;cursor:pointer}
 .sets button:hover,.sets button:focus-visible{background:#ffffff14;outline:0}
 .touch .sets button{padding:11px 10px;-webkit-tap-highlight-color:transparent}
@@ -378,3 +375,18 @@ main.desk{--muted-foreground:#eceef8;--muted:#ffffff2e;position:relative;isolati
 .desk:has(.sum),.desk:has(.sum) *{touch-action:none}
 @media (hover:hover){.edit .drop{position:absolute;right:98px;top:6px}.copy:hover:has(.drop) .price input{padding-right:34px}}
 .edit .pick span{width:auto;color:inherit}
+
+.change-by,.plot text{animation:appear .15s ease-in}
+@media (prefers-reduced-motion:reduce){.change-by,.plot text{animation:none}}
+.plot{position:relative}#checks path{fill:#19c8f5}.checked{fill:url(#checks);opacity:.2}.later{opacity:.35}
+.tag{position:absolute;display:grid;gap:4px;padding:9px 14px 10px 11px;border-radius:8px;background:#04060f;box-shadow:0 8px 24px #0009,inset 0 0 0 1px #ffffff14;font-size:12px;line-height:1.3;color:#c9cee0;white-space:nowrap;pointer-events:none}
+.tag b{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:500;color:#fff;font-variant-numeric:tabular-nums}.tag b:before{content:'';width:6px;height:13px;border-radius:3px;background:#19c8f5}
+.hair,.tag{opacity:0;transition:opacity .15s ease-in}.hair.on,.tag.on{opacity:1}.tag.on{animation:appear .15s ease-in}
+.plot svg{overflow:visible}.plot .dotglow{stroke:none;opacity:.35;transform-box:fill-box;transform-origin:center;animation:dotglow 1.8s ease-in-out infinite}
+@keyframes dotglow{0%,100%{transform:scale(.75);opacity:.45}50%{transform:scale(1.25);opacity:.15}}
+@media (prefers-reduced-motion:reduce){.plot .dotglow{animation:none}}
+.stamp{flex:none;height:15px;max-width:34px;object-fit:contain}.stamp.flip{filter:brightness(0) invert(1)}.stamp.code{height:27px;max-width:none;margin:-7px -1px}
+.row p.of{display:flex;align-items:center;gap:7px}.of span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sets button:has(.slot){display:flex;align-items:center;gap:10px}.slot{display:grid;place-items:center;flex:none;width:32px}.slot .stamp{height:18px}.slot .stamp.code{height:29px;margin:-8px 0}
+.stamp.big{height:17px}.slot .stamp.big{height:23px}
+.sum .eye{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:#a9afc8;cursor:pointer;transition:background-color .15s ease-in,color .15s ease-in}.sum .eye:hover{background:#ffffff14;color:#fff}.sum .eye svg{width:17px;height:17px;stroke-width:1.5}.sum .eye:disabled{opacity:.5}

@@ -1,23 +1,55 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Pick } from './Edit'
-import { cost, MONEY, type Money } from './saved'
+import { Eye, EyeOff } from 'lucide-react'
+import { cost, masked, MONEY, type Money } from './saved'
 import type { Point } from './market'
 
 const RANGES = [['1M', 1, 'in the last month'], ['3M', 3, 'in the last 3 months'], ['6M', 6, 'in the last 6 months'], ['1Y', 12, 'in the last year'], ['All', 0, '']] as const
-const TOP = 24, LOW = 24, SIDE = 8
+const TOP = 24, LOW = 24, SIDE = 8, CELL = 40
 const at = (day: string) => Date.parse(day) // days are counted in UTC, so none is longer than another
+const week = (day: string) => Math.floor(at(day) / 6048e5) // Thursday to Wednesday
 const date = (day: string, year = true) => new Date(at(day)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(year && { year: 'numeric' }) })
 const back = (day: string, months: number) => { const d = new Date(at(day)), n = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - months); d.setUTCDate(Math.min(n, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); return d.toISOString().slice(0, 10) }
 
+// round amounts between the lowest and the highest, for the side of the graph
+function rounds(low: number, high: number, most: number) {
+  const least = (high - low) / most, ten = 10 ** Math.floor(Math.log10(least)), step = [1, 2, 2.5, 5, 10].map(n => n * ten).find(n => n >= least)!
+  const out: number[] = []
+  for (let n = Math.ceil(low / step); n * step <= high; n++) out.push(n * step)
+  return out.map(n => [n, n.toLocaleString('en-US', { maximumFractionDigits: step < 1 ? 2 : step % 1 ? 1 : 0 })] as const)
+}
+
 // a smooth line through all points that never goes higher or lower than they do
-function smooth(p: number[][]) {
+const bends = (p: number[][]) => {
   const s = p.slice(1).map((b, i) => (b[1] - p[i][1]) / (b[0] - p[i][0]))
-  const m = p.map((_, i) => i === 0 ? s[0] : i === s.length ? s[i - 1] : s[i - 1] * s[i] <= 0 ? 0 : 2 * s[i - 1] * s[i] / (s[i - 1] + s[i]))
+  return p.map((_, i) => i === 0 ? s[0] : i === s.length ? s[i - 1] : s[i - 1] * s[i] <= 0 ? 0 : 2 * s[i - 1] * s[i] / (s[i - 1] + s[i]))
+}
+function smooth(p: number[][]) {
+  const m = bends(p)
   return p.map(([x, y], i) => { if (!i) return `M${x} ${y}`; const [a, b] = p[i - 1], w = (x - a) / 3; return `C${a + w} ${b + m[i - 1] * w} ${x - w} ${y - m[i] * w} ${x} ${y}` }).join('')
 }
 
+// the space between the line and the bottom
+const under = (d: string, p: number[][], H: number) => `${d}V${H - 1}H${p[0][0]}Z`
+
+// how high that line is at one place
+function level(p: number[][], m: number[], x: number) {
+  let i = 1
+  while (i < p.length - 1 && p[i][0] < x) i++
+  const [a, b] = p[i - 1], [c, d] = p[i], h = c - a, t = Math.max(0, Math.min(1, (x - a) / h)), u = 1 - t
+  return b * u * u * (1 + 2 * t) + m[i - 1] * h * t * u * u + d * t * t * (3 - 2 * t) - m[i] * h * t * t * u
+}
+// and at STEPS places from left to right, to turn one line into another
+const STEPS = 160
+function heights(p: number[][]) {
+  const m = bends(p), from = p[0][0], all = p.at(-1)![0] - from
+  return Array.from({ length: STEPS + 1 }, (_, n) => level(p, m, from + all * n / STEPS))
+}
+
 // what all my cards are worth together, day by day. It lies above the binder
-export function Worth({ out, tall, box: free, points, money, onMoney, onClose }: { out: boolean; tall: number; box?: [number, number]; points: Point[]; money: Money; onMoney: (m: Money) => void; onClose: () => void }) {
+// veiled: the prices are hidden. onVeil: the switch for it, only on my own devices
+export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onMoney, onClose }: { veiled?: boolean; onVeil?: () => Promise<boolean>; out: boolean; tall: number; box?: [number, number]; points: Point[]; money: Money; onMoney: (m: Money) => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false), [stuck, setStuck] = useState(false)
   const [range, setRange] = useState(0), [on, setOn] = useState<number | null>(null), [w, setW] = useState(0), box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current!); return () => o.disconnect() }, [])
   // the binder lies below, its top still shows: scroll or swipe to get there
@@ -78,12 +110,72 @@ export function Worth({ out, tall, box: free, points, money, onMoney, onClose }:
     return () => removeEventListener('keydown', k)
   }, [onClose])
   const [, months, words] = RANGES[range], last = points.at(-1)!, begin = months ? back(last.day, months) : ''
-  const seen = useMemo(() => points.filter(p => p.day >= begin), [points, begin]), first = seen[0], many = seen.length > 1
-  const { xy, low, high } = useMemo(() => {
+  // months go by day, a year and longer by week: where it starts, the last day of each week, and today
+  const long = !months || months > 6
+  const seen = useMemo(() => points.filter(p => p.day >= begin).filter((p, i, all) => !long || !i || i === all.length - 1 || week(p.day) !== week(all[i + 1].day)), [points, begin, long]), first = seen[0], many = seen.length > 1 && !veiled
+  const { xy, lines, left } = useMemo(() => {
     const v = seen.map(p => p.value), low = Math.min(...v), high = Math.max(...v), a = at(seen[0].day), all = at(seen.at(-1)!.day) - a
-    return { low, high, xy: seen.map(p => [all ? SIDE + (at(p.day) - a) / all * (w - 2 * SIDE) : w - SIDE, high > low ? TOP + (high - p.value) / (high - low) * (H - TOP - LOW) : H / 2]) }
+    const y = (n: number) => high > low ? TOP + (high - n) / (high - low) * (H - TOP - LOW) : H / 2
+    const lines = high > low ? rounds(low, high, Math.max(2, Math.floor(H / 52))).map(([n, text]) => ({ y: y(n), text })) : []
+    const left = lines.length ? 12 + 6.8 * Math.max(...lines.map(l => l.text.length)) : 0
+    return { lines, left, xy: seen.map(p => [all ? left + (at(p.day) - a) / all * (w - SIDE - left) : w - SIDE, y(p.value)]) }
   }, [seen, w, H])
+  // another time or currency: the line turns into the new one, 150ms ease in
+  const wave = useRef<SVGPathElement>(null), fill = useRef<SVGPathElement>(null), ball = useRef<SVGCircleElement>(null), glow = useRef<SVGCircleElement>(null), was = useRef<{ w: number; H: number; y: number[] } | null>(null)
+  useLayoutEffect(() => {
+    const old = was.current, line = wave.current
+    if (!line || xy.length < 2) { was.current = null; return }
+    const to = heights(xy), end = xy.at(-1)!
+    was.current = { w, H, y: to }
+    if (!old || old.w !== w || old.H !== H || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const left = xy[0][0], step = (end[0] - left) / STEPS
+    let frame = 0, start = 0
+    const draw = (now: number) => {
+      start ||= now
+      const t = Math.min(1, (now - start) / 150), k = t * t
+      const y = t < 1 ? to.map((v, i) => old.y[i] + (v - old.y[i]) * k) : to
+      was.current = { w, H, y }
+      const d = t < 1 ? y.map((v, i) => `${i ? 'L' : 'M'}${left + step * i} ${v}`).join('') : smooth(xy)
+      line.setAttribute('d', d); fill.current?.setAttribute('d', under(d, xy, H))
+      if (ball.current?.dataset.end) for (const c of [ball, glow]) c.current?.setAttribute('cy', String(y[STEPS]))
+      if (t < 1) frame = requestAnimationFrame(draw)
+    }
+    draw(performance.now())
+    return () => cancelAnimationFrame(frame)
+  }, [xy, w, H])
   const here = on === null ? null : Math.min(on, seen.length - 1), dot = xy[here ?? xy.length - 1]
+  // the dot glides along the line to where I point, the fill and the box go with it
+  const hair = useRef<SVGPathElement>(null), sofar = useRef<SVGRectElement>(null), tag = useRef<HTMLDivElement>(null), spot = useRef<{ x: number; off: number; xy: number[][] } | null>(null)
+  const shown = useRef<number | null>(null)
+  if (here !== null) shown.current = here
+  const told = shown.current === null ? null : Math.min(shown.current, seen.length - 1), aim = dot[0]
+  useLayoutEffect(() => {
+    if (xy.length < 2 || !w) { spot.current = null; return }
+    const m = bends(xy), box = tag.current?.offsetWidth ?? 0, off = aim > w - 170 ? -box - 12 : 12, old = spot.current
+    const now = old && old.xy === xy && !matchMedia('(prefers-reduced-motion: reduce)').matches ? old : { x: aim, off, xy }
+    // the box starts on its own side when it comes up
+    if (tag.current && !tag.current.style.left) now.off = off
+    spot.current = now
+    const put = () => {
+      const y = level(xy, m, now.x), rest = here === null && now.x === aim
+      if (!rest || old?.xy === xy) for (const c of [ball, glow]) { c.current?.setAttribute('cx', String(now.x)); c.current?.setAttribute('cy', String(y)) }
+      hair.current?.setAttribute('d', `M${now.x} 1V${H - 1}`)
+      sofar.current?.setAttribute('width', String(rest ? w : now.x))
+      if (tag.current) { tag.current.style.left = `${now.x + now.off}px`; tag.current.style.top = `${Math.max(0, Math.min(H - 62, y + 6))}px` }
+    }
+    let frame = 0, last = performance.now()
+    const go = (time: number) => {
+      const k = 1 - Math.exp(-Math.max(0, time - last) / 45)
+      last = time
+      now.x += (aim - now.x) * k; now.off += (off - now.off) * k
+      if (Math.abs(aim - now.x) < 0.3 && Math.abs(off - now.off) < 0.3) { now.x = aim; now.off = off } else frame = requestAnimationFrame(go)
+      put()
+    }
+    put()
+    if (now.x !== aim || now.off !== off) frame = requestAnimationFrame(go)
+    return () => cancelAnimationFrame(frame)
+  }, [here, aim, xy, w, H])
+  const cells = Math.max(3, Math.round((w - left) / CELL))
   const say = (n: number) => cost(Math.round(n * (money === 'JPY' ? 1 : 100)) / (money === 'JPY' ? 1 : 100), money)
   const by = last.value - first.value, sign = by < 0 ? '−' : '+'
   // a shorter history than the chosen time says since when
@@ -91,19 +183,31 @@ export function Worth({ out, tall, box: free, points, money, onMoney, onClose }:
   const point = (e: React.PointerEvent) => { const x = e.clientX - box.current!.getBoundingClientRect().left; let n = 0; xy.forEach((p, i) => { if (Math.abs(p[0] - x) < Math.abs(xy[n][0] - x)) n = i }); setOn(n) }
   return (
     <section ref={page} className="sum" style={free && { top: free[0], bottom: tall - free[0] - free[1] }} inert={out} aria-label="What the caught cards are worth">
-          <div className="big"><b>{say(here === null ? last.value : seen[here].value)}</b><Pick label="Currency" value={money} all={MONEY} onPick={onMoney} /></div>
-          <p className="change-by">{here !== null ? date(seen[here].day) : many ? <><b className={by < 0 ? 'down' : ''}>{sign}{say(Math.abs(by))}{first.value > 0 && ` (${sign}${Math.abs(by / first.value * 100).toFixed(1)}%)`}</b> {since}</> : null}</p>
-          <div className="plot" ref={box} role="slider" tabIndex={many ? 0 : -1} aria-label="Value by day" aria-valuemin={0} aria-valuemax={seen.length - 1} aria-valuenow={here ?? seen.length - 1} aria-valuetext={`${date((here === null ? last : seen[here]).day)}: ${say((here === null ? last : seen[here]).value)}`}
+          <div className="big"><b>{veiled ? masked(money) : say(here === null ? last.value : seen[here].value)}</b>{!veiled && <Pick label="Currency" value={money} all={MONEY} onPick={onMoney} />}
+            {onVeil && <button className="eye" aria-label="Hide prices" aria-pressed={!!veiled} title={veiled ? 'Show prices' : 'Hide prices for everyone'} disabled={busy} onClick={() => { setBusy(true); setStuck(false); setOn(null); onVeil().then(ok => { setBusy(false); setStuck(!ok) }) }}>{veiled ? <EyeOff /> : <Eye />}</button>}</div>
+          <p className="change-by" key={range}>{stuck ? 'Didn’t work, try again' : veiled ? 'Prices are hidden' : here !== null ? date(seen[here].day) : many ? <><b className={by < 0 ? 'down' : ''}>{sign}{say(Math.abs(by))}{first.value > 0 && ` (${sign}${Math.abs(by / first.value * 100).toFixed(1)}%)`}</b> {since}</> : null}</p>
+          <div className="plot" ref={box} role="slider" tabIndex={many ? 0 : -1} aria-label={`Value by ${long ? 'week' : 'day'}`} aria-valuemin={0} aria-valuemax={seen.length - 1} aria-valuenow={here ?? seen.length - 1} aria-valuetext={veiled ? 'Hidden' : `${date(seen[here ?? seen.length - 1].day)}: ${say((here === null ? last : seen[here]).value)}`}
             onPointerDown={e => { if (many) point(e) }} onPointerMove={e => { if (many && !pull.current) point(e) }} onPointerLeave={() => setOn(null)} onPointerCancel={() => setOn(null)} onBlur={() => setOn(null)}
             onKeyDown={e => { const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (d && many) { e.preventDefault(); setOn(Math.max(0, Math.min(seen.length - 1, (here ?? seen.length - 1) + d))) } }}>
             {w > 0 && <svg width={w} height={H} aria-hidden>
-              {high > low ? [[TOP, high], [H - LOW, low]].map(([y, v]) => <g key={y}><path className="grid-line" d={`M0 ${y}H${w}`} /><text x={0} y={y === TOP ? y - 7 : y + 16}>{say(v)}</text></g>) : <path className="grid-line" d={`M0 ${H / 2}H${w}`} />}
-              {here !== null && <path className="hair" d={`M${dot[0]} ${TOP}V${H - LOW}`} />}
-              {many && <path className="wave" d={smooth(xy)} />}
-              <circle cx={dot[0]} cy={dot[1]} r="5" />
+              {many && lines.length > 0 ? <>
+                <path className="grid-line" d={`M${left} 1H${w - SIDE}V${H - 1}H${left}Z${lines.map(l => `M${left} ${l.y}H${w - SIDE}`).join('')}${Array.from({ length: cells - 1 }, (_, i) => `M${left + (w - SIDE - left) * (i + 1) / cells} 1V${H - 1}`).join('')}`} />
+                {lines.map(l => <text key={`${range} ${money} ${l.text}`} x={left - 8} y={l.y + 4} textAnchor="end">{l.text}</text>)}
+              </> : <path className="grid-line" d={veiled ? `M1 1H${w - 1}V${H - 1}H1Z${[1, 2, 3].map(i => `M1 ${H * i / 4}H${w - 1}`).join('')}${Array.from({ length: Math.max(0, Math.round(w / 40) - 1) }, (_, i) => `M${w * (i + 1) / Math.round(w / 40)} 1V${H - 1}`).join('')}` : `M0 ${H / 2}H${w}`} />}
+              {many && <path ref={hair} className={here === null ? 'hair' : 'hair on'} />}
+              {many && <>
+                <defs>
+                  <pattern id="checks" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h2v2H0zM2 2h2v2H2z" /></pattern>
+                  <clipPath id="so-far"><rect ref={sofar} width={w} height={H} /></clipPath>
+                </defs>
+                <g clipPath="url(#so-far)"><path ref={fill} className="checked" d={under(smooth(xy), xy, H)} /><path ref={wave} id="worth-line" className="wave" d={smooth(xy)} /></g>
+                <use href="#worth-line" className="later" />
+              </>}
+              {!veiled && <><circle ref={glow} className="dotglow" cx={dot[0]} cy={dot[1]} r="11" />
+              <circle ref={ball} data-end={here === null || undefined} cx={dot[0]} cy={dot[1]} r="5" /></>}
             </svg>}
+            {told !== null && many && <div ref={tag} className={here === null ? 'tag' : 'tag on'} aria-hidden><span>{date(seen[told].day)}</span><b>{say(seen[told].value)}</b></div>}
           </div>
-          {many && <div className="days">{date(first.day, months !== 1)}</div>}
           <div className="ranges" role="group" aria-label="Time">{RANGES.map(([r], i) => <button key={r} aria-pressed={i === range} onClick={() => { setRange(i); setOn(null) }}>{r}</button>)}</div>
     </section>
   )

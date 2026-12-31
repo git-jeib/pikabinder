@@ -71,16 +71,16 @@ function Copy({ show, fresh, busy, label, onDrop, children }: { show: boolean; f
 }
 
 export type At = { row: number; price?: boolean } // where I clicked
-type Row = { id: number; grade: Grade; typed: string | null } // null: the market price is filled in, and it keeps following the market
+type Row = { id: number; grade: Grade; typed: string | null; old?: string | null } // null: the market price is filled in, and it keeps following the market. old: the price was hidden when the form opened, it shows as dots until I type a new one
 const number = (t: string | null) => { const c = (t ?? '').replace(/[\s,]/g, ''), n = Number(c); return !c ? null : n >= 0 && n < 1e9 ? Math.round(n * 100) / 100 : NaN }
 // only digits, commas and one point with two digits after it, also when something is pasted
 const digits = (t: string) => { const [a, ...b] = t.replace(/[^\d.,]/g, '').split('.'); return b.length ? `${a}.${b.join('').replace(/,/g, '').slice(0, 2)}` : a }
 const shown = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })
 
 // a row for every copy I have: its price and its condition. Only shown on my own devices
-export function Edit({ at, now, own: has, market, onSave, onClose }: { market?: (g: Grade, m: Money) => number | null; at?: At; now?: Saved; own: boolean; onSave: (s: Saved) => Promise<string>; onClose: () => void }) {
+export function Edit({ at, now, own: has, market, hidden, onSave, onClose }: { hidden?: boolean; market?: (g: Grade, m: Money) => number | null; at?: At; now?: Saved; own: boolean; onSave: (s: Saved) => Promise<string>; onClose: () => void }) {
   const [own] = useState(has) // it stays the same while the form fades away after saving
-  const [rows, setRows] = useState<Row[]>(() => (own && now?.items?.length ? now.items : [['NM', null] as Item]).map(([grade, price], id) => ({ id, grade, typed: price == null ? null : shown(price) })))
+  const [rows, setRows] = useState<Row[]>(() => (own && now?.items?.length ? now.items : [['NM', null] as Item]).map(([grade, price], id) => ({ id, grade, typed: price == null ? null : shown(price), ...(hidden && { old: price == null ? null : shown(price) }) })))
   const [first] = useState(rows.length), next = useRef(first), [money, setMoney] = useState<Money>(now?.currency ?? last())
   const [busy, setBusy] = useState(false), [slow, setSlow] = useState(false), [wrong, setWrong] = useState('')
   const form = useRef<HTMLFormElement>(null)
@@ -90,9 +90,9 @@ export function Edit({ at, now, own: has, market, onSave, onClose }: { market?: 
     else row?.querySelector<HTMLElement>('.grade .pick')?.focus({ focusVisible: true } as FocusOptions)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const change = (id: number, to: Partial<Row>) => { setWrong(''); setRows(rs => rs.map(r => r.id === id ? { ...r, ...to } : r)) }
-  // the price of the same card in another condition
-  const as = (r: Row, grade: Grade) => { const n = number(r.typed); return n ? shown(Math.round(n / part(r.grade) * part(grade) * 100) / 100) : r.typed }
-  const add = () => { setRows(rs => [...rs, { id: next.current++, grade: 'NM', typed: rs[0] ? as(rs[0], 'NM') : null }]); const t = performance.now(), down = () => { const l = form.current?.querySelector('.copies'); if (l) l.scrollTop = l.scrollHeight; if (performance.now() - t < 300) requestAnimationFrame(down) }; requestAnimationFrame(down) } // the new row opens, the list follows
+  // the price of the same card in another condition. Not while prices are hidden: nothing changes that I can't see
+  const as = (r: Row, grade: Grade) => { if (hidden) return r.typed; const n = number(r.typed); return n ? shown(Math.round(n / part(r.grade) * part(grade) * 100) / 100) : r.typed }
+  const add = () => { setRows(rs => [...rs, { id: next.current++, grade: 'NM', typed: rs[0] && !hidden ? as(rs[0], 'NM') : null, ...(hidden && { old: null }) }]); const t = performance.now(), down = () => { const l = form.current?.querySelector('.copies'); if (l) l.scrollTop = l.scrollHeight; if (performance.now() - t < 300) requestAnimationFrame(down) }; requestAnimationFrame(down) } // the new row opens, the list follows
   const send = async (s: Saved) => { setBusy(true); setWrong(''); const late = setTimeout(() => setSlow(true), 600), no = await onSave(s); clearTimeout(late); setSlow(false); if (!no) return onClose(); setBusy(false); setWrong(no) }
   // nothing changed yet: nothing to save. The currency only counts with a price
   const state = JSON.stringify([rows.map(r => [r.grade, String(number(r.typed))]), rows.some(r => r.typed?.trim()) && money]), [begin] = useState(state), same = own && state === begin
@@ -114,7 +114,7 @@ export function Edit({ at, now, own: has, market, onSave, onClose }: { market?: 
             {rows.length > 1 && <span>#{i + 1}</span>}
             <div className="price">
               {i ? <b>{money}</b> : <Pick label="Currency" value={money} all={MONEY} busy={busy} onPick={setMoney} />}
-              <input aria-label={`Price of #${i + 1}`} inputMode="decimal" autoComplete="off" placeholder="Price" value={r.typed ?? (n => n == null ? '' : shown(n))(market?.(r.grade, money))} onBeforeInput={e => { const d = (e.nativeEvent as InputEvent).data; if (d && !/[\d.,]/.test(d)) e.preventDefault() }} onChange={e => change(r.id, { typed: digits(e.target.value) })} />
+              <input aria-label={`Price of #${i + 1}`} inputMode="decimal" autoComplete="off" placeholder={r.old !== undefined ? '•••' : 'Price'} value={r.old !== undefined && r.typed === r.old ? '' : r.typed ?? (n => n == null ? '' : shown(n))(market?.(r.grade, money))} onBeforeInput={e => { const d = (e.nativeEvent as InputEvent).data; if (d && !/[\d.,]/.test(d)) e.preventDefault() }} onChange={e => change(r.id, { typed: digits(e.target.value) || (r.old !== undefined ? r.old : '') })} />
             </div>
             <div className="grade"><Pick label={`Condition of #${i + 1}`} value={r.grade} all={ALL} tips={GRADES} busy={busy} onPick={grade => change(r.id, { grade, typed: as(r, grade) })} /></div>
           </Copy>

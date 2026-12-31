@@ -86,7 +86,7 @@ function Flight({ card, id, grade, from, back, onZoom, onGone }: { onZoom: (z: b
 
 // one card taken out of the binder: big, with its details. A click on it turns it over, a click next to it puts it back (id: its name, only for cards with a Pokémon back)
 // on my own devices it can be added or changed here (onSave)
-export function BigCard({ card, id, from, now, show, market, onSave, onGone }: { show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
+export function BigCard({ card, id, from, now, show, market, onSave, onGone, hidden }: { hidden?: boolean; show: (i: Item, from?: Money | null) => string | null; market?: (g: Grade, m: Money) => number | null; card: Shown; id?: string; from: HTMLElement; now?: Saved; onSave?: (s: Saved) => Promise<string>; onGone: () => void }) {
   const [back, setBack] = useState(false), [edit, setEdit] = useState(false), [zoomed, setZoomed] = useState(false)
   const leave = useCallback(() => setBack(true), []), away = () => edit ? shut() : leave() // first only the form closes
   // the form fades away, then the details fade in
@@ -117,9 +117,9 @@ export function BigCard({ card, id, from, now, show, market, onSave, onGone }: {
         <Dialog.Content className={`taken ${back ? 'gone' : zoomed ? 'zoomed' : ''}`} aria-describedby={undefined} onClick={away} onClickCapture={e => { if (closing.current && e.detail && e.currentTarget.contains(e.target as Node)) e.stopPropagation() }} onInteractOutside={e => e.preventDefault() /* it fills the screen: only a tap that closes a menu lands outside */} onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }) }}>
           <Flight card={card} id={id} grade={copies[0]?.[0]} from={from} back={back} onZoom={setZoomed} onGone={onGone} />
           <div className={`facts ${edit ? 'editing' : ''}`}>
-            <div className="name"><Dialog.Title className={onSave && own && !edit ? 'can' : undefined} onClick={onSave && own && !edit ? open : undefined}>{card.n}</Dialog.Title>{'\u2002'}<span className="set">{[(card.i?.[0] ?? card.s).replace(/Promos/, 'Promo'), card.i ? card.p!.split(' ').pop() : card.c].filter(Boolean).join(', ')}</span>{onSave && own && <button className="change" style={edit ? { visibility: 'hidden' } : undefined} aria-label="Edit condition and price" title="Edit" onClick={open}><Ellipsis /></button>}</div>
+            <div className="name"><Dialog.Title className={onSave && own && !edit ? 'can' : undefined} onClick={onSave && own && !edit ? open : undefined}>{card.n}</Dialog.Title>{'\u2002'}<span className="set">{[(card.i?.[0] ?? card.s).replace(/Promos/, 'Promo'), card.i ? card.p!.split(' ').pop() : card.c].filter(Boolean).join(', ')}</span>{onSave && own && <button className="change" style={edit ? { visibility: 'hidden' } : undefined} aria-label={hidden ? 'Edit condition' : 'Edit condition and price'} title="Edit" onClick={open}><Ellipsis /></button>}</div>
             <p className="kind"><span className={own ? 'ball' : 'ball not'} role="img" aria-label={own ? 'Caught' : 'Not caught yet'} title={own ? 'Caught' : 'Not caught yet'}><Pokeball /></span>{[CODE[card.i ? card.p!.split(' ')[0] : card.l], version(card), card.i ? card.i[1] : card.r?.slice(0, 4)].filter(Boolean).map(t => <span key={t as string}>{t} </span>)}</p>
-            {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit market={market} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
+            {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit hidden={hidden} market={market} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
               {/* every condition I have, with what it's worth */}
               {(copies.length > 0 || price || (onSave && !own)) && (
                 <div className={`worth ${copies.length > 1 ? 'priced' : ''}`}>

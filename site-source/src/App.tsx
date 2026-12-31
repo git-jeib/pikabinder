@@ -5,6 +5,7 @@ import { DropdownMenu as Menu } from 'radix-ui'
 import { Check, ChevronDown, Copy, Globe, Search, Zap } from 'lucide-react'
 import { Space } from './Space'
 import { searcher, isOther } from './search'
+import { eraIn, eraOf } from './era'
 import cardBack from './back.jpg'
 import { Binder3D, fit, halved, zoomed, reaches, span, TURN_MS, FOLD_MS, unzipMs } from './Binder3D'
 import { Cover } from './Cover'
@@ -14,7 +15,7 @@ import { Controls, KEY } from './Controls'
 import { Pokeball } from './Pokeball'
 import { Title } from './Title'
 import { sparks } from './sparks'
-import { cost, useSaved, invited, type Saved } from './saved'
+import { cost, masked, useSaved, invited, type Saved } from './saved'
 import { Connect } from './Connect'
 import { useMarket } from './market'
 import { Worth } from './Worth'
@@ -38,7 +39,7 @@ const withSaved = (saved: Map<string, Saved>) => saved.size ? CARDS.map((c, i) =
   return made.get(key)!
 }) : CARDS
 // what the search looks through
-const matcherOf = (cards: Card[]) => searcher(cards, c => [c.n, c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.f, c.e && '1st edition', c.q && 'unlimited', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing'].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
+const matcherOf = (cards: Card[]) => searcher(cards, c => [c.n, c.s, c.t, c.k, c.c, c.v.replace(/non-holo/gi, ''), c.l, CODE[c.l], c.p, c.p && CODE[c.p.split(' ')[0]], c.f, c.e && '1st edition', c.q && 'unlimited', c.j && 'jumbo', c.b === 'Miscellaneous' && 'non-tcg', c.h || c.p ? 'caught' : 'missing', { Vintage: 'vintage era', 'Mid era': 'mid era mid-era', Modern: 'modern era', none: '' }[eraOf(c) ?? 'none']].filter(Boolean).join(' '), c => `${c.n} ${c.s}`)
 
 // a flat pointing hand for the tips, the gaps between the fingers are cut out
 const Hand = () => (
@@ -139,21 +140,17 @@ const Rear = memo(function Rear({ cards, per, column }: { cards: Card[]; per: nu
 const DOUBLE = 'pika-two-pages'
 const wasDouble = () => { try { return localStorage.getItem(DOUBLE) !== '0' } catch { return true } }
 
-// what the empty search suggests: the sets with the most caught cards, then the biggest ones. No promos, their names are too alike
-const SETS = (() => {
-  const sets = new Map<string, number>()
-  for (const c of CARDS) if (c.b === 'Binder' && !/promo|world collection/i.test(c.s)) sets.set(c.s, (sets.get(c.s) ?? 0) + (c.h ? 100 : 1))
-  return [...sets].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([s]) => s)
-})()
+// what the empty search shows: popular sets, the newest first
+const SETS = ['30th Celebration', 'Ascended Heroes', 'Prismatic Evolutions', 'Surging Sparks', '151', 'Celebrations', 'Evolving Skies', 'Vivid Voltage', 'Hidden Fates', 'Evolutions', 'Jungle', 'Base Set']
 
 // space the bar above the binder takes (see .head in binder.css), and what stays free below it
 // on a PC the gap under the bar is only 12px, so the cards get bigger
 const BAR = [86, 40], PC = [66, 40], PHONE = [66, 60]
 
 export default function App() {
-  const { saved, mine, check, save } = useSaved(), cards = useMemo(() => withSaved(saved), [saved])
+  const { saved, mine, check, save, hidden, hide } = useSaved(), cards = useMemo(() => withSaved(saved), [saved])
   // what all caught cards are worth together
-  const market = useMarket(), [graph, setGraph] = useState(false)
+  const market = useMarket(hidden), [graph, setGraph] = useState(false)
   // the search and the graph take the place of the binder, one at a time
   const [finding, setFinding] = useState(false), aside = graph || finding, leave = useCallback(() => { setGraph(false); setFinding(false) }, [])
   const total = useMemo(() => market.sum(CARDS.flatMap((_, i) => cards[i].h || cards[i].p ? [IDS[i]] : []), saved), [market, cards, saved])
@@ -438,7 +435,9 @@ export default function App() {
     </div>
   ) : null, [tip, touch])
 
-  const worth = market.ready && <button className="chip total" title={graph ? 'Back to the binder' : 'Show the graph'} aria-pressed={graph} aria-label={`Worth ${cost(Math.round(total), market.money)}, show the graph`} onClick={() => { setFinding(false); setGraph(!graph) }}><span className="num">{cost(Math.round(total), market.money)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 17L9 11L13 15L21 7" /></svg></button>
+  // prices are hidden: everything stays where it is, only the numbers are dots
+  const amount = hidden ? masked(market.money) : cost(Math.round(total), market.money)
+  const worth = (market.ready || hidden) && <button className="chip total" title={graph ? 'Back to the binder' : 'Show the graph'} aria-pressed={graph} aria-label={hidden ? 'Prices are hidden, open the graph page' : `Worth ${amount}, show the graph`} onClick={() => { setFinding(false); setGraph(!graph) }}><span className="num">{amount}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 17L9 11L13 15L21 7" /></svg></button>
   const search = <button className="many" title={touch ? 'Search' : `Search (${KEY} + F)`} aria-label="Search" aria-pressed={finding} onClick={openSearch}><Search /></button>
   const many = (
     <button className="many" disabled={aside /* no binder to see it on */} title={two ? 'Show 1 page' : 'Show 2 pages'} aria-label={two ? 'Show 1 page' : 'Show 2 pages'} onClick={() => {
@@ -478,10 +477,10 @@ export default function App() {
               />
           </div>
         </div>
-        <Finder touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={l => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || c.l === l)).map(c => c.s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} find={(q, own, lang, set) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => c.b !== 'Dupes' && (own === 'All' || (own === 'Caught') === !!(c.h || c.p)) && (!lang || c.l === lang) && (!set || c.s === set) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return hits.sort((a, b) => same(b) - same(a)) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
+        <Finder touch={touch} sets={SETS} open={finding} onOpen={setFinding} langs={Object.keys(CODE)} setsOf={(l, q) => [...new Set(CARDS.filter(c => c.b !== 'Dupes' && (!l || c.l === l) && (!eraIn(q) || eraOf(c) === eraIn(q))).map(c => c.s))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))} find={(q, own, lang, set) => { const m = q ? matcher(q) : () => true, hits = cards.filter(c => c.b !== 'Dupes' && (own === 'All' || (own === 'Caught') === !!(c.h || c.p)) && (!lang || c.l === lang) && (!set || c.s === set) && m(c)), same = (c: Card) => +(c.s.toLowerCase() === q.toLowerCase()); return hits.sort((a, b) => same(b) - same(a)) }} isOther={isOther} onPick={(c, from) => setOut({ i: cards.indexOf(c), from })} />
         {invited && <Connect onDone={check} />}
-        {(graph || ghost) && points.length > 0 && <Worth out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
-        {out && <BigCard show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
+        {(graph || ghost) && points.length > 0 && <Worth veiled={hidden} onVeil={mine ? () => hide(!hidden) : undefined} out={!graph} box={phone && area.current ? [area.current.offsetTop, area.current.offsetHeight] : undefined} tall={tall} points={points} money={market.money} onMoney={market.setMoney} onClose={leave} />}
+        {out && <BigCard hidden={hidden} show={(c, from) => market.show(IDS[out.i], c, from)} market={(g, m) => market.market(IDS[out.i], g, m)} card={cards[out.i]} id={CARDS[out.i].b === 'Miscellaneous' ? undefined : IDS[out.i]} from={out.from} now={saved.get(IDS[out.i])} onSave={mine ? s => save(IDS[out.i], s) : undefined} onGone={() => { setOut(null); if (finding && !touch) setTimeout(() => document.querySelector<HTMLInputElement>('.ask input')?.focus(), 30) }} />}
         <div className="foot" style={over > FOOT ? { marginBottom: FOOT - over } : { height: FOOT - over }}>
           {/* phones: the menu and the search below the binder, close to the thumb */}
           {phone && <div className={`tray ${folded ? '' : 'on'}`} style={{ top: -over, height: FOOT }} inert={folded}>{worth}{menu}{search}</div>}

@@ -17,7 +17,9 @@ type Row = Saved & { card: string }
 
 export const cost = (n: number, currency: Money) => new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n)
 
-const LIST = 'pika-list', DEVICE = 'pika-device'
+export const masked = (currency: Money) => cost(0, currency).replace('0', '•••')
+
+const LIST = 'pika-list', DEVICE = 'pika-device', HIDDEN = 'pika-hidden', PART = 'pika-part'
 export const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 export const write = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true } catch { return false } }
 
@@ -26,6 +28,7 @@ export const ask = async (path: string, body?: object) => {
   if (!r.ok) throw new Error(String(r.status))
   return r.json()
 }
+export const myKey = () => read(DEVICE) ?? ''
 const only = (rows: Row[]) => new Map(rows.map(({ card, ...s }) => [card, s] as const))
 const before = () => { try { return only(JSON.parse(read(LIST) ?? '[]')) } catch { return only([]) } } // the last list, also when the database sleeps
 
@@ -45,16 +48,19 @@ export async function connect(): Promise<'ok' | 'used' | 'blocked' | 'offline'> 
 
 export function useSaved() {
   const [saved, setSaved] = useState(before), [mine, setMine] = useState(false)
+  // hidden: nobody sees a price. full: the list has the prices I typed. Without them nothing can be changed here, or saving would wipe them
+  const [hidden, setHidden] = useState(() => read(HIDDEN) === '1'), [full, setFull] = useState(() => read(PART) !== '1')
   const keep = (m: Map<string, Saved>) => { setSaved(m); write(LIST, JSON.stringify([...m].map(([card, s]) => ({ card, ...s })))) }
+  const load = () => ask('rpc/look_cards', { device_key: myKey() }).then((r: { hidden: boolean; full: boolean; cards: Row[] }) => { write(HIDDEN, r.hidden ? '1' : null); write(PART, r.full ? null : '1'); setHidden(r.hidden); setFull(r.full); keep(only(r.cards)) }).catch(() => {})
   // is this one of my devices?
-  const check = () => { const key = read(DEVICE); if (!key) return setMine(false); setMine(true); ask('rpc/is_my_device', { device_key: key }).then(ok => { if (ok === false) { write(DEVICE, null); setMine(false) } }).catch(() => {}) }
+  const check = () => { const key = read(DEVICE); if (!key) return setMine(false); setMine(true); load(); ask('rpc/is_my_device', { device_key: key }).then(ok => { if (ok === false) { write(DEVICE, null); setMine(false) } }).catch(() => {}) }
   useEffect(() => {
     let last = 0
-    const load = () => { if (document.hidden || Date.now() - last < 5000) return; last = Date.now(); ask('pikas?select=card,caught,items,currency').then(r => keep(only(r))).catch(() => {}) }
-    load(); if (!invited) check()
-    document.addEventListener('visibilitychange', load) // back on the page: what I added on the other device
-    return () => document.removeEventListener('visibilitychange', load)
-  }, [])
+    const again = () => { if (document.hidden || Date.now() - last < 5000) return; last = Date.now(); load() }
+    if (!invited && read(DEVICE)) { last = Date.now(); check() } else again()
+    document.addEventListener('visibilitychange', again) // back on the page: what I added on the other device
+    return () => document.removeEventListener('visibilitychange', again)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // gives a message when it didn't work
   const save = async (card: string, s: Saved) => {
     try {
@@ -63,6 +69,12 @@ export function useSaved() {
       return ''
     } catch { return 'Not saved. Check your internet and try again.' }
   }
-  return { saved, mine, check, save }
+  // the switch that hides every price, for everybody. The database keeps them back too, see hide.sql
+  const hide = async (on: boolean) => {
+    try { if (!await ask('rpc/hide_prices', { device_key: myKey(), hide: on })) { setMine(false); return false } } catch { return false }
+    write(HIDDEN, on ? '1' : null); setHidden(on)
+    return true
+  }
+  return { saved, mine: mine && full, check, save, hidden, hide }
 }
 export type Save = (card: string, s: Saved) => Promise<string>
