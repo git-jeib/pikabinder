@@ -154,7 +154,7 @@ export function BigCard({ liked, likes, onLike, link, card, id, from, now, show,
             <p className="kind"><span className={own ? 'ball' : 'ball not'} role="img" aria-label={own ? 'Caught' : 'Not caught yet'} title={own ? 'Caught' : 'Not caught yet'}><Pokeball /></span>{[CODE[card.i ? card.p!.split(' ')[0] : card.l], card.i?.[2] ?? version(card), card.i ? card.i[1] : card.r?.slice(0, 4)].filter(Boolean).map(t => <span key={t as string}>{t} </span>)}</p>
             {edit && onSave ? <div className="hold" ref={hold} onClick={e => e.stopPropagation()}><Edit hidden={hidden} market={market} convert={convert} at={at} now={now} own={!!own} onSave={onSave} onClose={shut} /></div> : <>
               {/* every condition I have, with what it's worth */}
-              {(copies.length > 0 || price || (onSave && !own)) && (
+              {(copies.length > 0 || price) && (
                 <div className={`worth ${copies.length > 1 ? 'priced' : ''}`}>
                   {price && <div>{rise && <Way rise={rise} />}<b className="cost">{price}</b>{rise && <Change rise={rise} />}</div>}
                   {copies.map((c, i) => { const [g, typed] = c, worth = show(c, mark?.currency), less = !hidden && worth ? cut(g) : 0, price = less ? show(['NM', full(c)], mark?.currency) : worth, moved = price && (typed == null || !mark?.currency) ? rise : null; return ( // a worn card: the full price and what its condition takes off
@@ -168,10 +168,9 @@ export function BigCard({ liked, likes, onLike, link, card, id, from, now, show,
                       {moved && <Change rise={moved} short={copies.length > 1} />}
                     </div>
                   ) })}
-                  {onSave && !own && <button className="plusone" onClick={open}><Plus />Add card</button>}
                 </div>
               )}
-              <div className="acts"><Like on={liked} count={likes} onLike={onLike} /><Share link={link} name={card.n} /></div>
+              <div className="acts">{onSave && !own && <button className="plusone" onClick={open}><Plus />Add card</button>}<Like on={liked} count={likes} onLike={onLike} /><Share link={link} name={card.n} /></div>
             </>}
           </div>
         </Dialog.Content>

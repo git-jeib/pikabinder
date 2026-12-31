@@ -50,6 +50,13 @@ function heights(p: number[][]) {
   return Array.from({ length: STEPS + 1 }, (_, n) => level(p, m, from + all * n / STEPS))
 }
 
+// the fill under the line falls apart into square pixels on its way down, like the fades of old games. Each square has its own moment to go away
+const PIX = 4, FADE = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+const pixels = (H: number) => Array.from({ length: Math.ceil(H / PIX) }, (_, row) => {
+  const left = 1 - (row * PIX - TOP) / (H - TOP)
+  return [0, 1, 2, 3].filter(col => left * 1.05 > (FADE[(row % 4) * 4 + col] + 1) / 16).map(col => `M${col * PIX} ${row * PIX}h${PIX}v${PIX}h-${PIX}z`).join('')
+}).join('')
+
 // what all my cards are worth together, day by day. It lies above the binder
 // veiled: the prices are hidden. onVeil: the switch for it, only on my own devices
 export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onMoney, onClose }: { veiled?: boolean; onVeil?: () => Promise<boolean>; out: boolean; tall: number; box?: [number, number]; points: Point[]; money: Money; onMoney: (m: Money) => void; onClose: () => void }) {
@@ -128,6 +135,7 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
   const ball = useRef<SVGCircleElement>(null), glow = useRef<SVGCircleElement>(null), sliding = useRef(false)
   const place = useCallback((x: number, y: number) => { for (const c of [ball, glow]) { c.current?.setAttribute('cx', String(x)); c.current?.setAttribute('cy', String(y)) } }, [])
   // another time or currency: the line turns into the new one, 150ms ease in
+  const dust = useMemo(() => pixels(H), [H])
   const wave = useRef<SVGPathElement>(null), fill = useRef<SVGPathElement>(null), was = useRef<{ w: number; H: number; y: number[] } | null>(null)
   useLayoutEffect(() => {
     const old = was.current, line = wave.current
@@ -208,14 +216,14 @@ export function Worth({ veiled, onVeil, out, tall, box: free, points, money, onM
               {many && <path ref={hair} className={here === null ? 'hair' : 'hair on'} />}
               {many && <>
                 <defs>
-                  <pattern id="checks" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h2v2H0zM2 2h2v2H2z" /></pattern>
+                  <pattern id="dust" width={PIX * 4} height={H} patternUnits="userSpaceOnUse"><path d={dust} /></pattern>
                   <linearGradient id="volt" gradientUnits="userSpaceOnUse" x1={left} y1="0" x2={w} y2="0"><stop stopColor="#7a3dff" /><stop offset=".5" stopColor="#2f9bff" /><stop offset="1" stopColor="#5fd6ff" /></linearGradient>
                   <linearGradient id="haze" gradientUnits="userSpaceOnUse" x1="0" y1={TOP} x2="0" y2={H}><stop stopColor="#7a3dff" stopOpacity=".34" /><stop offset="1" stopColor="#2f9bff" stopOpacity="0" /></linearGradient>
                   <clipPath id="so-far"><rect ref={sofar} width={w} height={H} /></clipPath>
                   <path ref={fill} id="worth-fill" d={under(smooth(xy), xy, H)} /><path ref={wave} id="worth-line" d={smooth(xy)} />
                 </defs>
                 <use href="#worth-line" className="wave later" />
-                <g clipPath="url(#so-far)"><use href="#worth-fill" fill="url(#haze)" /><use href="#worth-fill" className="checked" /><use href="#worth-line" className="wave halo" /><use href="#worth-line" className="wave" /><use href="#worth-line" className="wave core" /></g>
+                <g clipPath="url(#so-far)"><use href="#worth-fill" fill="url(#haze)" /><use href="#worth-fill" className="dusty" /><use href="#worth-line" className="wave halo" /><use href="#worth-line" className="wave" /><use href="#worth-line" className="wave core" /></g>
               </>}
               {many && !veiled && <Current line={wired} dot={ball} />}
               {!veiled && <><circle ref={glow} className="dotglow" cx={dot[0]} cy={dot[1]} r="10" />

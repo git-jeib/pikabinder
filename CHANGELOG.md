@@ -31,7 +31,10 @@
 - The holo of more cards: sparkle dust all over the 30th Celebration Classic Collection, the most in the art and on the border, a moving sheen with stars in three shapes on the Prismatic Evolutions Pikachu ex 028/131, pillars of light on other new ex and art cards, a flat mirror or bubbles on the newer reverse holos.
 
 ### Changed
-- The buttons around the binder and the options in the menus have no boxes or outlines anymore. A light box only shows on hover and on what's chosen.
+- The Add card button is on the same line as like and share.
+- The fill of the graph fades out in pixels at the bottom.
+- The graph counts the cards you have now on every day, also before you added them. So it only moves when prices do, not when you add a card.
+- The buttons around the binder and the options in the menus have no boxes or outlines anymore. A light box only shows on hover and on what's chosen. The menus have the same gray as their button.
 - The "..." button next to the card name is gone. Click the name, price or condition to edit a card.
 - Runs lighter on slow phones: the binder isn't drawn again on every frame anymore while you wait, look at a card or turn a page, and small phones load a lighter picture where the card is shown small. A phone that can't keep up draws the binder less sharp, only while it moves.
 - Phones that can't keep up with the 3D binder get a simpler version by themselves: the next page slides over, the binder opens behind a flash of light without sparks, and closes with a quick fade. All other phones and computers stay the same.
@@ -63,6 +66,7 @@
 - Long search results load more cards when you scroll down.
 
 ### Fixed
+- The graph jumped on the last day, because the old prices of some cards came from another shop than the new ones.
 - The set and number of an opened card broke in the middle. It stays next to the name now, or goes to the next line in one piece.
 - Another currency in the price form only changed the sign, not the number: 500 PHP became 500 USD. Now it's converted with the rates of today.
 - Some pictures stayed empty for a long time.
