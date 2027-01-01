@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01
+
+### Added
+- The two Chinese Pizza Hut Pikachu: 172/SV-P from Hong Kong and 112/M-P from Taiwan. They don't have a price yet.
+
 ## 2026-12-31
 
 ### Added
