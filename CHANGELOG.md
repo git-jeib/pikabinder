@@ -7,6 +7,7 @@
 
 ### Fixed
 - The Italian Jungle Pikachu with the W stamp shows the stamp now.
+- The gold metal Pikachu from Celebrations has a cleaner picture and its real texture: fine etched lines from the middle that light up in fans when you tilt it.
 
 ### Removed
 - Four Chinese cards that are the same as a Japanese one in the binder: 30th Anniversary Celebration 030/009 and 031/009, GX Starter Deck 078, and 001/SM-P.

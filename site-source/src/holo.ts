@@ -112,6 +112,20 @@ vec3 rainbow(float h){return .5+.5*cos(6.2832*(h+vec3(0.,.33,.67)));}
 float band(float x){x=fract(x)*8.;float a=.39,b=.96;return mix(a,b,.5-.5*cos(x*3.1416))*(.86+.14*cos(x*.7854));}
 void main(){
   vec4 m=texture2D(map,u);float where=m.r*m.a,lean=min(1.,length(t));vec4 a=texture2D(art,u);
+  if(kind>3.5){
+    // solid gold: fine lines scratched into the metal, from the middle of the card to its edges. Its picture doesn't show the smooth gold rim, so there is none here. Light makes bright fans on them that turn when the card tilts
+    vec2 q=(u-vec2(.54,.4))*vec2(1.,1.447);float r=length(q)+.0001,ang=atan(q.y,q.x);
+    // twice as many lines every time they get too far apart, so they are equally fine everywhere
+    float ring=floor(log2(r*16.+1.)),many=72.*exp2(ring),id=floor(ang/6.2832*many),line=abs(fract(ang/6.2832*many)-.5)*2.;
+    float own=fract(sin(id*12.9898+ring*78.233)*43758.5453),dash=.62+.38*sin(r*560.+own*6.2832);
+    float cut=smoothstep(.95,.35,line)*dash;
+    float way=dot(t,vec2(1.6,1.2))+.6,fan=pow(.5+.5*cos(3.*(ang-way)),5.)+.7*pow(.5+.5*cos(5.*(ang+way*1.4)),9.);
+    vec2 body=(u-vec2(.53,.41))/vec2(.235,.19);float calm=mix(.35,1.,smoothstep(.7,1.15,length(body)));
+    float glow=exp(-dot((u-.5-t*.42)*vec2(1.,1.35),(u-.5-t*.42)*vec2(1.,1.35))*3.);
+    float etched=cut*(.1+.75*fan*(.45+.55*glow))*calm+.07*fan*calm;
+    float o4=clamp(etched,0.,.85);
+    gl_FragColor=vec4(mix(vec3(1.,.8,.38),vec3(1.,.96,.8),clamp(o4*1.5,0.,1.))*o4,o4);return;
+  }
   if(kind>.5&&kind<2.5){
     if(kind>1.5&&where>.675)where=.91;
     float s=dot(u-.5,vec2(.93,.52))*.42+dot(t,vec2(-.2,-.2)),v=band(s+.5),w=1.35-v;
@@ -194,7 +208,7 @@ export function holo(canvas: HTMLCanvasElement, where: string, kind: string) {
   Promise.all([art(kind), where.startsWith('art:') ? behind(where.slice(4)) : where ? load(where).catch(() => null) : null]).then(([pattern, map]) => {
     if (gone) return
     texture(0, 'art', pattern); texture(1, 'map', map)
-    gl.uniform1f(gl.getUniformLocation(program, 'kind'), { friend: 2, mirror: 1, ridges: 3 }[kind] ?? 0); gl.uniform1f(gl.getUniformLocation(program, 'up'), +['stripes', 'pillar', 'stars'].includes(kind)); gl.uniform1f(gl.getUniformLocation(program, 'rest'), kind === 'bursts' ? 0.2 : 0); gl.uniform1f(gl.getUniformLocation(program, 'more'), { dust: 1.9, stars: 1.7 }[kind] ?? 1)
+    gl.uniform1f(gl.getUniformLocation(program, 'kind'), { friend: 2, mirror: 1, ridges: 3, metal: 4 }[kind] ?? 0); gl.uniform1f(gl.getUniformLocation(program, 'up'), +['stripes', 'pillar', 'stars'].includes(kind)); gl.uniform1f(gl.getUniformLocation(program, 'rest'), kind === 'bursts' ? 0.2 : 0); gl.uniform1f(gl.getUniformLocation(program, 'more'), { dust: 1.9, stars: 1.7 }[kind] ?? 1)
     ready = true
   }).catch(() => {}) // then the card just has no holo
   return {
