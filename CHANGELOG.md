@@ -5,6 +5,9 @@
 ### Added
 - The two Chinese Pizza Hut Pikachu: 172/SV-P from Hong Kong and 112/M-P from Taiwan. They don't have a price yet.
 
+### Fixed
+- The Italian Jungle Pikachu with the W stamp shows the stamp now.
+
 ### Removed
 - Four Chinese cards that are the same as a Japanese one in the binder: 30th Anniversary Celebration 030/009 and 031/009, GX Starter Deck 078, and 001/SM-P.
 
